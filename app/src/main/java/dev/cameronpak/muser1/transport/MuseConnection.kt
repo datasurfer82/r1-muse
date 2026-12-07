@@ -24,7 +24,13 @@ A pocket gadget with a 2.9 inch portrait touchscreen, a speaker, a microphone, a
 
 What it does: it shows the owner's Muse avatar full screen. The owner holds the side button, speaks, and releases to send a voice note; the reply is shown as text and read aloud by the device's text-to-speech. The owner can also take a photo with the camera and send it with a question.
 
-Pictures: the screen is 480 by 640 pixels, portrait. display.show_image shows a JPEG or PNG from this VM on it; pictures Muse puts in the chat are shown too.
+This device by default: a message that arrives from this device was spoken into it. When the owner then says "take a photo", "show me", "how much battery", "set a timer" or "clear the screen" without naming a device, they mean this one. Use this device's commands without asking which device.
+
+Pictures: the screen is 480 by 640 pixels, portrait. display.show_image shows a JPEG or PNG from this VM on it; display.draw_url shows one from a public https address; display.show_animation takes the picture away and brings the avatar back. Pictures Muse puts in the chat are shown too.
+
+Camera: camera.capture takes one photo with the device's camera and returns it. The owner sees the camera open on the screen while it does. Use it only when the owner asks for a photo or asks what the device can see. It fails while the device is locked.
+
+Battery: device.health reports the battery level and whether it is charging.
 
 Alarms and timers: this device has its own. Use clock.set_timer for "a timer for N minutes/seconds" and clock.set_alarm for "wake me at 7". They ring on the device itself with a card, sound, Stop and Snooze, even with its screen off. Prefer them over reminding the owner by message, and never say the device has no alarm.
 
@@ -131,6 +137,19 @@ class MuseConnection(
                         .put("body", JSONObject().put("type", "string").put("description", "Up to 160 characters.")))
                     .put("optional", JSONObject().put("label", JSONObject().put("type", "string").put("description", "One word in capitals, e.g. TONIGHT.")))
                     .put("timeout_ms", 15000))
+                .put("display.draw_url", JSONObject()
+                    .put("description", "Show a picture from the web on this device's screen (480 by 640 pixels, portrait). It stays for two minutes, or until a tap or display.show_animation. The device downloads it over its own connection.")
+                    .put("required", JSONObject().put("url", JSONObject().put("type", "string").put("description", "https:// URL of a JPEG, PNG or WebP image on the public internet.")))
+                    .put("timeout_ms", 60000))
+                .put("display.show_animation", JSONObject()
+                    .put("description", "Clear the picture and bring back the avatar.")
+                    .put("timeout_ms", 15000))
+                .put("device.health", JSONObject()
+                    .put("description", "Report device health: battery level (percent), voltage, and whether it is charging or on USB power (each null if not measurable).")
+                    .put("timeout_ms", 15000))
+                .put("camera.capture", JSONObject()
+                    .put("description", "Capture one still JPEG frame from the device camera. The camera opens on the device's screen while it does, and it fails while the device is locked. The frame is returned as base64 only when this command is explicitly invoked.")
+                    .put("timeout_ms", 30000))
                 .put("clock.cancel_all", JSONObject()
                     .put("description", "Stop and remove every alarm and timer on this device.")
                     .put("timeout_ms", 15000)))
@@ -198,12 +217,12 @@ class MuseConnection(
                 else onShowImage(id, path, (params?.optLong("duration_ms", 8000) ?: 8000).coerceIn(1000, 60000))
                 return
             }
-            if (command.startsWith("clock.") || command in setOf("display.show_weather", "display.show_score", "display.show_card")) { onClock(id, command, message.optJSONObject("params") ?: JSONObject()); return }
+            if (command.startsWith("clock.") || command in setOf("display.show_weather", "display.show_score", "display.show_card", "display.show_animation", "display.draw_url", "device.health", "camera.capture")) { onClock(id, command, message.optJSONObject("params") ?: JSONObject()); return }
             if (command == "device.guide") result.put("ok", true)
                 .put("payload", JSONObject().put("format", "markdown").put("guide", DEVICE_GUIDE))
-            else result.put("ok", false).put("error", "unknown command")
+            else { Unhandled.command(command); result.put("ok", false).put("error", "unknown command") }
             sendControl(result)
-        } else if (event.isNotBlank()) note("gadget event: " + event.filter { it.isLetterOrDigit() || it in "._-" }.take(60))
+        } else if (event.isNotBlank()) { Unhandled.event(event); note("gadget event: " + event.filter { it.isLetterOrDigit() || it in "._-" }.take(60)) }
     }
     @Volatile var pairingRejected = false
         private set
@@ -459,14 +478,15 @@ class MuseConnection(
     private fun apiRoot(): String {
         val url = credentials.apiUrlV2.trimEnd('/').toHttpUrlOrNull() ?: error("Invalid Muse endpoint")
         require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&
-            (url.host == "api.muse.ai" || url.host.endsWith(".api.muse.ai")))
+            url.host == "api.muse.ai")      // the SDK's list (linux server_hosts.py): this name only, not others under the domain
         return url.toString().trimEnd('/')
     }
 
     private fun open(vm: Vm) {
         onDiagnostic("websocket_start")
-        val host = credentials.noiseHost.lowercase()
-        require(host == "hatch.metaaivm.com" || host.endsWith(".metaaivm.com") || host.endsWith(".muse.ai"))
+        // As the SDK does: only the one Noise host it lists is dialled; any other saved name gives way to it.
+        val host = "hatch.metaaivm.com"
+        if (credentials.noiseHost.lowercase() != host) onDiagnostic("noise_host_replaced")
         val url = HttpUrl.Builder().scheme("https").host(host).addPathSegments("v1/noise")
             .addQueryParameter("vm_id", vm.id).build()
         handshake = NoiseHandshake()
@@ -551,6 +571,13 @@ class MuseConnection(
         return get(path, headers, limit, timeoutMs, GADGET_SERVICE)
     }
 
+    /** Local addition: the SDK's voice connection to this Muse, opened and ready for one call; null if it cannot be had. */
+    internal suspend fun voiceLink(): VoiceLink? {
+        val vm = fetchVm(credentials.accessToken) ?: return null
+        val link = VoiceLink(client, vm.id, vm.token) { note(it) }
+        return try { link.open(); link } catch (_: Exception) { link.close(); null }
+    }
+    internal val deviceId get() = refreshDeviceId
     /** Local addition: answer a command Muse called on this gadget (link.result). */
     fun commandResult(requestId: String, ok: Boolean, payload: JSONObject? = null, error: String? = null) {
         val result = JSONObject().put("method", "link.result").put("id", requestId).put("ok", ok)

@@ -75,6 +75,8 @@ class SideButtonService : AccessibilityService() {
         if (!power.isInteractive) { cancelGesture(); return true }
         when (event.action) {
             KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && event.downTime > acceptAfter) {
+                // A second press has begun while the first still waits: it is a double press, so the first must not lock.
+                if (pendingTap) { handler.removeCallbacks(singleTap); secondPress = true }
                 val activity = MainActivity.foreground
                 handle(gesture.down(event.downTime, !locked, activity?.hasPlayback == true))
                 pressedActivity = activity
@@ -85,6 +87,7 @@ class SideButtonService : AccessibilityService() {
                 handle(gesture.up(event.downTime, event.eventTime, event.isCanceled))
                 handler.removeCallbacks(hold)
                 pressedActivity = null
+                if (secondPress) { secondPress = false; pendingTap = false }      // whatever the second press became, the pair is over
             }
         }
         return true
@@ -100,17 +103,34 @@ class SideButtonService : AccessibilityService() {
         return true
     }
 
+    private var pendingTap = false
+    private var secondPress = false
+    /** What one press does, once it is known that no second press follows. */
+    private val singleTap = Runnable {
+        pendingTap = false
+        // Local change: in simple mode a tap rests or wakes the screen and keeps the connection.
+        if (MainActivity.foreground?.toggleRest() == true) return@Runnable
+        // Local addition: the r1 has no Back key. Outside this app (Android settings and the like) a tap goes back.
+        if (MainActivity.foreground == null && !locked && performGlobalAction(GLOBAL_ACTION_BACK)) return@Runnable
+        MainActivity.foreground?.prepareForLock()
+        if (!performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN))
+            MainActivity.foreground?.sideButtonNotice("Couldn't lock Android. Check Side button controls in accessibility settings.")
+    }
     private fun handle(action: SideButtonGesture.Action) {
         when (action) {
             SideButtonGesture.Action.INTERRUPT -> MainActivity.foreground?.stopReplySpeech()
             SideButtonGesture.Action.LOCK -> {
-                // Local change: in simple mode a tap rests or wakes the screen and keeps the connection.
-                if (MainActivity.foreground?.toggleRest() == true) return
-                // Local addition: the r1 has no Back key. Outside this app (Android settings and the like) a tap goes back.
-                if (MainActivity.foreground == null && !locked && performGlobalAction(GLOBAL_ACTION_BACK)) return
-                MainActivity.foreground?.prepareForLock()
-                if (!performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN))
-                    MainActivity.foreground?.sideButtonNotice("Couldn't lock Android. Check Side button controls in accessibility settings.")
+                // Local addition: during a call one press hangs up.
+                if (MainActivity.foreground?.sideButtonEndsCall() == true) return
+                // Local addition: two presses in quick succession call Muse. So one press waits a moment to see
+                // whether a second follows, and only then does what one press does.
+                val app = MainActivity.foreground
+                if (app != null && power.isInteractive && !locked) {
+                    if (secondPress) { android.util.Log.i("MuseR1", "side button: double press"); app.sideButtonCall(); return }
+                    // 400 ms: how long the first press waits for a second one to begin.
+                    pendingTap = true; handler.postDelayed(singleTap, 400L); return
+                }
+                singleTap.run()
             }
             SideButtonGesture.Action.HOLD -> {
                 val activity = pressedActivity

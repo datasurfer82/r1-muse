@@ -11,6 +11,10 @@ One Android app, package `dev.cameronpak.muser1`, plain Kotlin views, no UI fram
 | `transport/NoiseSession.kt`, `WireCodec.kt` | Encrypted link and message framing. Derived from the Muse gadget SDK; see `transport/PROVENANCE.md`. |
 | `transport/MuseConnection.kt` | Connects, registers the device and its commands, sends text, voice and photos, answers commands Muse invokes. Holds the device description Muse reads. |
 | `transport/ReplyTracker.kt` | Turns the event stream into replies, follow-up answers, status text, browser activity, pictures and cards. |
+| `transport/VoiceLink.kt` | The second connection a live call runs on, and the call's signalling: voice call and video call. |
+| `transport/CallJoin.kt` | The video call's join message (Thrift Compact). |
+| `transport/CallMedia.kt` | The video call's media: connectivity checks over UDP, SRTP, RTP, H.264 reassembly. |
+| `transport/Unhandled.kt` | Counts commands and event types Muse sends that the app does not handle. |
 | `CredentialStore.kt` | Token and pairing secrets, encrypted with an Android Keystore key. |
 | `AvatarSync.kt` | Fetches the account's avatar still, clips and colour; rechecks every few minutes. |
 
@@ -22,6 +26,13 @@ Protocol notes:
 - Weather and scores arrive as plain text. The cards exist because the device registers commands
   (`display.show_weather`, `display.show_score`, `display.show_card`) and asks Muse to call them.
 - Use only routes documented in the public gadget SDK, or addresses Muse itself sends. Do not guess others.
+- A live call runs on a second connection opened with `app_id` in its address. The chat connection keeps the
+  device's registration. What is said on a call also arrives on the chat connection as ordinary messages, so
+  the app does not read messages aloud while a call is on.
+- A video call's picture and sound do not travel on either connection. They go to Meta's media server over
+  UDP, encrypted with a key the join message carries. If no route answers, the app falls back to a voice call,
+  whose sound travels on the second connection.
+- No intent from outside the app may start a call: a call opens the microphone.
 
 ## Interface
 
@@ -29,7 +40,9 @@ Protocol notes:
 |---|---|
 | `MainActivity.kt` | Owns the connection, a turn's life cycle, speech, settings, sleep and wake, test hooks. Large; also holds the older interface. |
 | `MuseScreen.kt` | The simple-mode screen: avatar, captions, conversation bubbles, cards in the chat, lock, tumble, music pill, overlays. |
-| `AvatarVideo.kt` | Loops the avatar clips. |
+| `AvatarVideo.kt` | Loops the avatar clips. Shows a clip with a light backdrop in a cutout. |
+| `CallAudio.kt`, `OpusCodec.kt`, `VideoSink.kt` | A live call's microphone and speaker, Opus encoder and decoder, and H.264 decoder. |
+| `UpdateCheck.kt` | Daily check of this repository's release list. |
 | `ControlTray.kt`, `Panels.kt` | The swipe-up tray, settings pages, voice notes. |
 | `Polish.kt` | Alarm card, theme picker, weather, score and briefing cards. |
 | `Toys.kt` | The four games. |

@@ -25,6 +25,8 @@ Names: `tumble`, `celebrate`, `wake`, `work` (`--es text` for the task name), `t
 `alarm`, `theme`, `timer` (`--ei n` seconds), `weather` (`--es text 'Light rain'`, `--ei n 1` for night), `score`,
 `briefing`. `say` sends a real message to Muse.
 
+No hook starts a live call or opens the microphone or camera. Keep it that way: any app on the device can send these.
+
 Log tag: `MuseR1`.
 
 ## Verification Levels

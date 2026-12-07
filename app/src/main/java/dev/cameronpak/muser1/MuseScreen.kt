@@ -68,6 +68,8 @@ internal class MuseScreen(
         view.animate().alpha(1f).translationY(0f).setDuration(240).setInterpolator(android.view.animation.OvershootInterpolator(1.3f)).start()
     }
     fun hideOverlay() { overlay?.let { removeView(it) }; overlay = null; musicCard = null }
+    /** Puts `view` away if it is the page now shown; leaves any other page alone. */
+    fun hideOverlay(view: View) { if (overlay === view) hideOverlay() }
     /** What is playing on the device; drives the small now-playing pill and the player card. */
     val music = MusicWatch(context) { musicChanged(); musicCard?.invalidate(); invalidate() }
     // The pill leaves by itself 20 s after the music is paused, or at once when swiped away; it returns when
@@ -1587,6 +1589,8 @@ internal class MuseScreen(
 
     /** Local addition: show the synced still and the clip that fits the current state. */
     fun refreshAvatar() {
+        // The sync may have just measured a new clip's backdrop.
+        context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).getBoolean("pale_backdrop", paleBackdrop).let { if (it != paleBackdrop) { paleBackdrop = it; shapeVideo() } }
         avatar.setStill(AvatarSync.still(context))
         val idle = AvatarSync.clip(context, "idle")
         val busy = avatarPhase == Phase.THINKING || (working && avatarPhase != Phase.LISTENING && avatarPhase != Phase.SPEAKING)
@@ -1787,6 +1791,32 @@ internal class MuseScreen(
         drawSparkles(canvas)
         if (page == 0 && overlay == null) { drawHearts(canvas); drawCharge(canvas); if (!locked) { drawMusic(canvas); drawPills(canvas) }; drawLock(canvas) }
         if (page == 0 && avatarPhase == Phase.LISTENING) drawListening(canvas)
+        pulseWithVoice()
+    }
+    /**
+     * Live sound levels, 0 to 1: the microphone's and the speaker's. Set during a call, where both are known;
+     * without it the listening badge and the speaking Muse move to a rhythm of their own.
+     */
+    var voiceLevels: (() -> FloatArray)? = null
+    private var voicePulse = 0f
+    private var pulsing = false
+    /**
+     * As the SDK's gadgets do, since Muse gives a gadget no talking clip: while Muse speaks, the avatar swells
+     * a little with the loudness of its voice.
+     */
+    private fun pulseWithVoice() {
+        val speaking = avatarPhase == Phase.SPEAKING && page == 0 && tumbleStart == 0L
+        if (!speaking) {
+            if (pulsing) { pulsing = false; voicePulse = 0f; for (view in listOf<View>(avatarVideo, avatar)) { view.scaleX = 1f; view.scaleY = 1f } }
+            return
+        }
+        val clock = android.os.SystemClock.uptimeMillis() / 1000.0
+        val level = voiceLevels?.invoke()?.getOrNull(1) ?: (.25f + .75f * kotlin.math.abs(sin(clock * 9) * sin(clock * 2.3)).toFloat()) * .7f
+        voicePulse += (level - voicePulse) * (if (level > voicePulse) .5f else .18f)      // quick to rise, slower to settle
+        pulsing = true
+        val scale = 1f + .055f * voicePulse
+        for (view in listOf<View>(avatarVideo, avatar)) { view.pivotX = view.width / 2f; view.pivotY = view.height * .62f; view.scaleX = scale; view.scaleY = scale }
+        postInvalidateOnAnimation()
     }
     /** The red waveform badge and microphone the Charm shows while it listens. */
     private fun drawListening(canvas: Canvas) {
@@ -1800,7 +1830,9 @@ internal class MuseScreen(
         dotPaint.color = Color.WHITE
         val bars = 6; val gap = (w - dp(26)) / (bars - 1)
         for (index in 0 until bars) {
-            val level = (.35 + .65 * kotlin.math.abs(sin(clock * 7 + index * 1.1))).toFloat()
+            // On a call the bars follow the owner's real voice; otherwise they move to a rhythm of their own.
+            val wave = kotlin.math.abs(sin(clock * 7 + index * 1.1)).toFloat()
+            val level = voiceLevels?.invoke()?.getOrNull(0)?.let { (.16f + it * (.5f + .5f * wave)).coerceAtMost(1f) } ?: (.35f + .65f * wave)
             val bar = dp(22) * level; val x = right - w + dp(13) + index * gap
             canvas.drawRoundRect(x - dp(2), top + h / 2 - bar / 2, x + dp(2), top + h / 2 + bar / 2, dp(2).toFloat(), dp(2).toFloat(), dotPaint)
         }

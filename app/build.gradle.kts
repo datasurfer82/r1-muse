@@ -8,8 +8,8 @@ android {
         applicationId = "dev.cameronpak.muser1"
         minSdk = 29
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.1"
+        versionCode = 32
+        versionName = "1.2"
         buildConfigField("boolean", "DEMO", "false")
     }
     // The shared build is the one published under Releases. It stays debuggable because the SDK token

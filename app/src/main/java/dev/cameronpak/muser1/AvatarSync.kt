@@ -88,7 +88,11 @@ internal object AvatarSync {
                     continue
                 }
                 if (same && target.length() > 0) continue
-                if (download(connection, path, target)) { changed = true; onChanged() } else complete = false
+                if (download(connection, path, target)) {
+                    // Before the clip is first shown: is its backdrop pale? Then the screen cuts it out from the start.
+                    if (name == "idle") measureBackdrop(context, target)
+                    changed = true; onChanged()
+                } else complete = false
             }
             // Diagnostic: the light-appearance copies, to compare with the dark ones we show.
             for (name in listOf("working", "idle", "waiting_for_subagents", "connecting")) {
@@ -109,6 +113,21 @@ internal object AvatarSync {
             Log.w(TAG, "avatar: sync failed", error)
         }
         return changed
+    }
+
+    /** Looks at the top corners of the clip's first frame, as the screen does while it plays, and records the answer. */
+    private fun measureBackdrop(context: Context, clip: File) {
+        val frame = try {
+            android.media.MediaMetadataRetriever().run { setDataSource(clip.path); val shot = getFrameAtTime(0); release(); shot }
+        } catch (_: Exception) { null } ?: return
+        val grid = 24
+        val small = android.graphics.Bitmap.createScaledBitmap(frame, grid, grid, true)
+        val bright = listOf(1 to 1, grid - 2 to 1, 1 to grid / 4, grid - 2 to grid / 4).count { (x, y) ->
+            val c = small.getPixel(x, y)
+            android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c) > 84
+        }
+        if (small !== frame) small.recycle(); frame.recycle()
+        context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).edit().putBoolean("pale_backdrop", bright == 4).apply()
     }
 
     private suspend fun download(connection: MuseConnection, path: String, target: File): Boolean {

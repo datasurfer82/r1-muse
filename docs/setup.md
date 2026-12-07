@@ -67,7 +67,9 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Input | Result |
 |---|---|
 | Hold side button, speak, release | Sends the recording to Muse. |
-| Tap side button | Turns the screen off and locks. Tap again to wake. In another app: back. |
+| Tap side button | Turns the screen off and locks, after a wait of 0.4 seconds. Tap again to wake. In another app: back. |
+| Double press side button | Starts a live call with Muse (experimental). |
+| Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
 | Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
@@ -77,6 +79,7 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 
 | Setting | Location | Effect |
 |---|---|---|
+| Ignored from Muse | **Settings > Agent > Ignored from Muse** on the R1 | Lists the commands and event types Muse sent that the app does not handle, with counts. A new entry means Muse offers something the app lacks. |
 | Avatar shape | **Settings > Appearance > Avatar shape** on the R1 | Applies to avatars whose animation has a light backdrop. Sets the cutout shape (circle, squircle, rounded, square) and how much of the backdrop is cut. Avatars on a black backdrop fill the screen and are not cut. |
 | No lock screen | `adb shell locksettings set-disabled true` | A tap wakes directly into the app. Removes lock-screen protection. |
 | Wireless debugging | `adb tcpip 5555`, then `adb connect <R1 address>:5555` | adb without the cable. |
@@ -88,7 +91,13 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 - An avatar with a light backdrop can show as a full square for a moment on the first launch after an update.
 - Weather, score and briefing cards appear only when Muse calls the matching device command. If the reply is text only, ask Muse to "show it on my Rabbit".
 - Score cards show team initials. Muse does not send logos.
-- No talking-mouth animation. Muse does not provide those clips to gadgets.
+- No talking-mouth animation outside a live call. Muse does not provide those clips to gadgets.
+- Live calls are experimental in the Muse gadget SDK and can change or stop working.
+- A live call is half duplex: while Muse speaks, the microphone sends silence, so Muse cannot be interrupted by voice.
+- A live call needs UDP to Meta's media server. On a network that blocks it, the call fails.
+- Muse draws the call picture, including the mouth. On a custom avatar the mouth may not match the avatar's design.
+- The call picture has a white backdrop and is shown in a cutout. Its framing was measured on one avatar.
+- A live call ends after 45 seconds of silence or after five minutes.
 - The release build is debuggable, which the USB token import requires. A person with the unlocked device and an authorised cable can read app data.
 
 ## Troubleshooting

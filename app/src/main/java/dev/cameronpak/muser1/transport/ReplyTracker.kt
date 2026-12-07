@@ -151,6 +151,7 @@ internal class ReplyTracker(
             onExtra("status", JSONObject().put("text", if (p.optString("activity_code") == "working") doing else ""))
         }
         if (json.optString("event") == "message.assistant" || json.optString("event") == "delta.message_done") json.optJSONObject("payload")?.let { cards(it) }
+        Unhandled.event(json.optString("event"))
         // Local diagnostic: the shape of each event (names, lengths, id tails), never its content.
         json.optJSONObject("payload").let { p ->
             log("ev " + json.optString("event") + " seq=$seq id=" + (p?.optString("message_id")?.ifBlank { p.optString("id") }?.takeLast(6) ?: "") +

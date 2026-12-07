@@ -100,6 +100,8 @@ class CredentialStore(private val context: Context) {
         return DeviceCredentials(j.getString("device_id"), j.getString("access_token"), j.getString("refresh_token"),
             j.getString("api_url_v2"), j.getString("noise_host"))
     }
+    /** Forget the pairing. The SDK token stays, so the owner can pair again from the phone. */
+    @Synchronized fun forgetDevice() { write(read().apply { remove("device") }) }
     @Synchronized fun save(value: DeviceCredentials) {
         write(read().put("device", JSONObject().put("device_id", value.deviceId).put("access_token", value.accessToken)
             .put("refresh_token", value.refreshToken).put("api_url_v2", value.apiUrlV2).put("noise_host", value.noiseHost)))

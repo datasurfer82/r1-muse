@@ -30,6 +30,14 @@ No stock backup or private signing key is distributed. Report a suspected secret
 | Now playing | Read on the device from Android's media sessions when the owner allows notification access. Not sent anywhere. |
 | Links | Opened in an in-app page viewer; the site sees an ordinary browser visit. |
 | Local alarms, timers | App-private preferences. Muse can set and cancel them through gadget commands. |
+| Photos Muse takes | Muse can take one photo with the `camera.capture` command. The camera opens on the screen while it does. The command is refused while the device is locked. The photo is sent to Muse and not kept on the device. |
+| Pictures from the web | Muse can show a picture from a public `https` address with the `display.draw_url` command. The device downloads it directly, so that site sees the device's network address. Addresses on the device or the home network are refused. |
+| Ignored commands and events | The app counts the names of commands and event types Muse sends that it does not handle. Names and counts only, in app-private preferences, shown under **Settings > Ignored from Muse**. Not sent anywhere. |
+| Update check | Once a day the app reads the public release list of this repository from `api.github.com` and compares version numbers. GitHub sees the device's network address. Nothing is downloaded or installed. |
+| Live calls | A double press on the side button starts a call. During the call the microphone is streamed to Muse, and Muse's voice and picture are streamed back, directly between the device and Meta's media server, encrypted. Nothing is recorded on the device. What is said also appears in the conversation as text. One press of the side button or the End button ends the call. The app cannot start a call by itself. |
+| Battery state | Muse can read battery level, voltage and charging state with the `device.health` command. |
+| Removal from Muse | When the owner removes the device in the Muse app, the app deletes the pairing, display history, avatar files, pictures and unsent voice notes. The SDK token stays. |
+| Servers | The app connects only to `api.muse.ai` and `hatch.metaaivm.com`, the hosts listed in the Muse gadget SDK. |
 
 The published build is debuggable so the SDK token can be handed over by USB. Anyone holding the unlocked device
 and a cable with debugging authorised can read the app's data. Weather for the older desk clock uses Open-Meteo

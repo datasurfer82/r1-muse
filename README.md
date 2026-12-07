@@ -4,20 +4,31 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
+## New in 1.2
+
+| Feature | Description |
+|---|---|
+| Live call | Double press the side button to talk with Muse. Its live picture is shown and its mouth moves. Experimental. |
+| Muse can use the device | It can take a photo, read the battery level, show a web picture and clear the screen when asked. |
+| Update notice | The app says when a newer release is out. |
+
+Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
+
 ## Features
 
 | Feature | Description |
 |---|---|
 | Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. An avatar with a light backdrop is shown in a cutout with an adjustable shape and size. |
 | Voice | Hold the side button to talk. Replies are spoken in the Muse voice. |
+| Live Call | Double press the side button for a spoken conversation with Muse. Muse's live picture of the avatar is shown and its mouth moves. Experimental. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |
 | Task Activity | Shows the site and step Muse is working on during a task. |
-| Camera | One tap sends a photo to Muse. |
+| Camera | One tap sends a photo to Muse. Muse can also take a photo when asked by voice. |
 | Voice Notes | Recordings of up to 60 seconds, sent to Muse. |
 | Timers and Alarms | Set by voice through Muse, or on the device. |
 | Music | Now-playing pill and controls for any media app on the R1. |
-| Other | Bluetooth pairing, app launcher, four games, theme picker. |
+| Other | Bluetooth pairing, app launcher, four games, theme picker. Muse can read the battery level. |
 | Sleep | The screen turns off on battery. The connection to Muse stays open. |
 
 ## Requirements
@@ -58,6 +69,8 @@ Updating keeps the pairing, history and settings. The app restarts once.
 | Manual | Connect the R1 by USB. Run `git pull`, then `scripts/install.sh`. |
 
 `scripts/install.sh` installs the newest release. To install a local build, pass its path.
+
+The app checks for a newer release once a day and shows it under **Settings > Version**. It does not install updates.
 
 ## Status
 
