@@ -35,7 +35,17 @@ internal class MuseScreen(
     fun setCharging(value:Boolean){avatar.charging=value;avatar.invalidate();keepScreenOn=simple}
     /** Local addition: the plain gadget look. Touching the avatar pets it; the side button talks. */
     var simple = false
-        set(value) { field = value; avatarVideo.clipToOutline = !value; keepScreenOn = value; styleConversation(); requestLayout() }
+        set(value) { field = value; shapeVideo(); keepScreenOn = value; styleConversation(); requestLayout() }
+    /** The avatar's clip has a pale backdrop of its own (no dark copy on offer): shown in a circle, not as a box. */
+    var paleBackdrop = context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).getBoolean("pale_backdrop", false)
+    /** The owner's choice on the settings page: how much of a pale clip's side the circle leaves out, as a fraction. */
+    private val cut get() = context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_cut", 0).coerceIn(0, 50) / 100f
+    fun shapeVideo() {
+        avatarVideo.radius = if (simple && paleBackdrop) context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_shape", 50).coerceIn(0, 50) / 100f else .24f
+        avatarVideo.cut = if (simple && paleBackdrop) cut else 0f
+        avatarVideo.clipToOutline = !simple || paleBackdrop
+        requestLayout()
+    }
     /** Local addition: the conversation page as bubbles, edge to edge. */
     private fun styleConversation() {
         if (!simple) return
@@ -467,6 +477,8 @@ internal class MuseScreen(
         }
     }
     private fun measureBody() {
+        // Nothing to find against a pale backdrop: the body is the circle the clip is shown in.
+        if (paleBackdrop) { val half = (1f - cut) / 2; body[0] = -half; body[1] = -half; body[2] = half; body[3] = half; return }
         val grid = 96
         val frame = try { if (avatarVideo.isAvailable) avatarVideo.getBitmap(grid, grid) else null } catch (_: Exception) { null } ?: return
         val pixels = IntArray(grid * grid)
@@ -596,6 +608,7 @@ internal class MuseScreen(
         frame?.getPixels(pixels, 0, grid, 0, 0, grid, grid)
         fun solid(x: Int, y: Int): Boolean {
             if (frame == null || x !in 0 until grid || y !in 0 until grid) return false
+            if (paleBackdrop) return Math.hypot(x - grid / 2.0, y - grid / 2.0) <= grid / 2.0 * (1f - cut)
             val c = pixels[y * grid + x]
             return Color.red(c) + Color.green(c) + Color.blue(c) > 84      // anything that is not the black backdrop
         }
@@ -1244,6 +1257,13 @@ internal class MuseScreen(
         defaultFocusHighlightEnabled = false
         addView(avatar)
         avatarVideo.onPlaying = { playing -> avatar.videoPlaying = playing }
+        avatarVideo.onBackdrop = { pale ->
+            if (pale != paleBackdrop) {
+                paleBackdrop = pale
+                context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).edit().putBoolean("pale_backdrop", pale).apply()
+                shapeVideo()
+            }
+        }
         addView(avatarVideo)
         addView(scroll)
         addView(status)
@@ -1680,7 +1700,13 @@ internal class MuseScreen(
         val chatTop = h - small - dp(6)
         return intArrayOf((base + (small - base) * compact).toInt(), (baseTop + (chatTop - baseTop) * compact).toInt())
     }
-    private val videoFill get() = if (simple) 1f else AVATAR_VIDEO_FILL
+    /** Side of the clip's square. A cutout has to fit the screen's width to read as a shape, so it is held inside it. */
+    private fun videoSide(size: Int, screenWidth: Int): Int = when {
+        !simple -> (size * AVATAR_VIDEO_FILL).toInt()
+        // The circle keeps its size on screen; a tighter cut makes the clip behind it larger.
+        paleBackdrop -> (min(size * AVATAR_VIDEO_FILL, screenWidth * .94f) / (1f - cut)).toInt()
+        else -> size
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -1689,7 +1715,7 @@ internal class MuseScreen(
         val size = avatarBox(w.toFloat(), h.toFloat())[0]
         fun exact(value: Int) = MeasureSpec.makeMeasureSpec(value, MeasureSpec.EXACTLY)
         avatar.measure(exact(size), exact(size))
-        avatarVideo.measure(exact((size * videoFill).toInt()), exact((size * videoFill).toInt()))
+        avatarVideo.measure(exact(videoSide(size, w)), exact(videoSide(size, w)))
         val contentTop = conversationTop(w.toFloat(), h.toFloat())
         scroll.measure(exact(w), exact(h - contentTop - dp(8)))
         status.measure(exact(w - dp(52)), exact(dp(24)))
@@ -1716,7 +1742,7 @@ internal class MuseScreen(
         val avatarTop = box[1]
         avatar.compact = compact
         avatar.layout((width - size) / 2, avatarTop, (width + size) / 2, avatarTop + size)
-        val video = (size * videoFill).toInt()
+        val video = videoSide(size, width)
         val videoTop = avatarTop + (size - video) / 2
         avatarVideo.layout((width - video) / 2, videoTop, (width + video) / 2, videoTop + video)
         val contentTop = conversationTop(w, h)

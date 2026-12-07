@@ -8,7 +8,7 @@ Not affiliated with Meta or Rabbit.
 
 | Feature | Description |
 |---|---|
-| Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. |
+| Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. An avatar with a light backdrop is shown in a cutout with an adjustable shape and size. |
 | Voice | Hold the side button to talk. Replies are spoken in the Muse voice. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |
@@ -47,6 +47,17 @@ The agent follows [AGENTS.md](AGENTS.md). It asks before any step that erases da
 |---|---|
 | rabbitOS | [Install Android](docs/install-android.md), then [Setup](docs/setup.md) |
 | Android | [Setup](docs/setup.md) |
+
+## Updating
+
+Updating keeps the pairing, history and settings. The app restarts once.
+
+| Method | Steps |
+|---|---|
+| Coding agent | Connect the R1 by USB. Enter: `Update my Rabbit R1 to the latest release.` |
+| Manual | Connect the R1 by USB. Run `git pull`, then `scripts/install.sh`. |
+
+`scripts/install.sh` installs the newest release. To install a local build, pass its path.
 
 ## Status
 

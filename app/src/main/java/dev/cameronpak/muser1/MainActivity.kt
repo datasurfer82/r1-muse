@@ -559,6 +559,13 @@ class MainActivity : MuseActivity() {
                             screen.hideOverlay()
                             if (picked != was) recreate()      // the colour is built into every page: rebuild them
                         }) },
+                    SettingsRow("Appearance", "Avatar shape", { when (ui.getInt("avatar_shape", 50)) { 50 -> "Circle"; 35 -> "Squircle"; 20 -> "Rounded"; else -> "Square" } + ", cut ${ui.getInt("avatar_cut", 0)}%" }) {
+                        // A frame of the owner's own idle clip, so the page shows the real result.
+                        val frame = AvatarSync.clip(this, "idle")?.let { clip ->
+                            try { android.media.MediaMetadataRetriever().run { setDataSource(clip.path); val shot = getFrameAtTime(0); release(); shot } } catch (_: Exception) { null }
+                        }
+                        screen.showOverlay(CutPicker(this, ui.getInt("avatar_shape", 50), ui.getInt("avatar_cut", 0).coerceIn(0, 50), AvatarSync.accentBright(this), frame, screen.paleBackdrop,
+                            { shape, cut -> ui.edit().putInt("avatar_shape", shape).putInt("avatar_cut", cut).apply(); screen.shapeVideo() }) { screen.hideOverlay(); screen.refreshSettings() }) },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
                         val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
                         ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },

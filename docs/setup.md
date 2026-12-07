@@ -75,14 +75,17 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 
 ## Optional Settings
 
-| Setting | Command | Effect |
+| Setting | Location | Effect |
 |---|---|---|
+| Avatar shape | **Settings > Appearance > Avatar shape** on the R1 | Applies to avatars whose animation has a light backdrop. Sets the cutout shape (circle, squircle, rounded, square) and how much of the backdrop is cut. Avatars on a black backdrop fill the screen and are not cut. |
 | No lock screen | `adb shell locksettings set-disabled true` | A tap wakes directly into the app. Removes lock-screen protection. |
 | Wireless debugging | `adb tcpip 5555`, then `adb connect <R1 address>:5555` | adb without the cable. |
 
 ## Known Limitations
 
 - Tested with one avatar. Other avatar shapes are untested in the tumble animation.
+- The avatar cutout is centred. An avatar that sits off-centre in its animation loses part of itself at a tight cut.
+- An avatar with a light backdrop can show as a full square for a moment on the first launch after an update.
 - Weather, score and briefing cards appear only when Muse calls the matching device command. If the reply is text only, ask Muse to "show it on my Rabbit".
 - Score cards show team initials. Muse does not send logos.
 - No talking-mouth animation. Muse does not provide those clips to gadgets.

@@ -18,6 +18,27 @@ internal class AvatarVideo(context: Context) : TextureView(context), TextureView
     private var file: File? = null
     /** Told when frames start or stop, so the still underneath can hide or show. */
     var onPlaying: (Boolean) -> Unit = {}
+    /** Corner radius of the cutout as a share of its side: 0 is a square, .5 a circle. */
+    var radius = .24f
+        set(value) { if (field != value) { field = value; invalidateOutline() } }
+    /** How much of the clip's side the cutout leaves out, 0 to .5: a tighter one shows less backdrop. */
+    var cut = 0f
+        set(value) { if (field != value) { field = value; invalidateOutline() } }
+    /** Told whether the clip now playing has a backdrop that is not black. */
+    var onBackdrop: (Boolean) -> Unit = {}
+
+    /** A clip made for a light screen fills its square with a pale colour; one made for a dark screen is black there. */
+    private fun checkBackdrop() {
+        val grid = 24
+        val frame = try { if (isAvailable) getBitmap(grid, grid) else null } catch (_: Exception) { null } ?: return
+        // The top edge and upper sides: the Muse itself never reaches them, its body can reach the bottom.
+        val bright = listOf(1 to 1, grid - 2 to 1, 1 to grid / 4, grid - 2 to grid / 4).count { (x, y) ->
+            val c = frame.getPixel(x, y)
+            android.graphics.Color.red(c) + android.graphics.Color.green(c) + android.graphics.Color.blue(c) > 84
+        }
+        frame.recycle()
+        onBackdrop(bright == 4)
+    }
 
     init {
         surfaceTextureListener = this
@@ -26,7 +47,10 @@ internal class AvatarVideo(context: Context) : TextureView(context), TextureView
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, view.width * .24f)
+                (view.width * cut / 2).toInt().let { inset ->
+                    if (radius >= .5f) outline.setOval(inset, inset, view.width - inset, view.height - inset)
+                    else outline.setRoundRect(inset, inset, view.width - inset, view.height - inset, (view.width - 2 * inset) * radius)
+                }
         }
         clipToOutline = true
     }
@@ -68,7 +92,7 @@ internal class AvatarVideo(context: Context) : TextureView(context), TextureView
                 setVolume(0f, 0f)
                 setOnPreparedListener { it.start() }
                 setOnInfoListener { _, what, _ ->
-                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onPlaying(true)
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { onPlaying(true); postDelayed({ checkBackdrop() }, 150) }
                     false
                 }
                 setOnErrorListener { _, what, extra ->

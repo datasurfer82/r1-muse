@@ -4,10 +4,11 @@
 #
 #   scripts/install.sh [path/to/app.apk]
 #
-# With no path it downloads the newest APK from this repository's Releases (needs the gh tool),
-# or uses a local build if one exists. Set ANDROID_SERIAL when more than one device is attached.
+# With no path it downloads the newest APK from this repository's Releases, so a second run is an update.
+# A local build is used only if no release can be downloaded. Set ANDROID_SERIAL when more than one device is attached.
 set -euo pipefail
 PKG=dev.cameronpak.muser1
+REPO=${REPO:-datasurfer82/r1-muse}
 ADB=${ADB:-adb}
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOP: %s\n' "$*" >&2; exit 1; }
@@ -29,12 +30,21 @@ echo "screen $size, Android SDK $sdk, model $(sh getprop ro.product.model | tr -
 
 APK=${1:-}
 if [ -z "$APK" ]; then
-  local_apk=$(ls -t app/build/outputs/apk/shared/*.apk app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
-  if [ -n "$local_apk" ]; then APK=$local_apk
-  else
-    command -v gh >/dev/null || die "No APK given and no local build. Pass a path, build one, or install gh to download the release."
-    tmp=$(mktemp -d); gh release download --pattern '*.apk' --dir "$tmp" || die "Could not download a release APK."
+  # The newest release first, so a second run is an update. A local build is used only when no release can be fetched.
+  tmp=$(mktemp -d)
+  fetch_release() {
+    if command -v gh >/dev/null && gh release download --repo "$REPO" --pattern '*.apk' --dir "$tmp" 2>/dev/null; then return 0; fi
+    # Without gh, or without a gh login: the public release list.
+    local url
+    url=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | grep -o '"browser_download_url": *"[^"]*\.apk"' | head -1 | sed 's/.*"\(https[^"]*\)"/\1/')
+    [ -n "$url" ] && curl -fsSL -o "$tmp/release.apk" "$url"
+  }
+  if fetch_release; then
     APK=$(ls "$tmp"/*.apk | head -1)
+  else
+    APK=$(ls -t app/build/outputs/apk/shared/*.apk app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
+    [ -n "$APK" ] || die "Could not download a release APK and found no local build. Check the network, or pass a path."
+    echo "Could not download a release. Using the local build $APK."
   fi
 fi
 [ -f "$APK" ] || die "APK not found: $APK"

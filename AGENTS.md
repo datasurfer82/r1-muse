@@ -42,7 +42,8 @@ do not improvise with other partitions, other slots or older images.
 
 ## Step 3: Install and Configure the App
 
-1. `scripts/install.sh` installs the newest release (or a local build) and applies every setting it can.
+1. `scripts/install.sh` installs the newest release and applies every setting it can. Run it again to update;
+   the pairing is kept. To install a local build, pass its path.
    Read its closing checks.
 2. If it says credentials are missing: the owner creates an SDK token at `gadgets.muse.ai/settings/sdk-tokens`
    and runs `scripts/import-token.sh` themselves. Then they pair from the Muse phone app
