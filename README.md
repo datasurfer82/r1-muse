@@ -12,7 +12,7 @@ Not affiliated with Meta or Rabbit.
 | Muse can use the device | It can take a photo, read the battery level, show a web picture and clear the screen when asked. |
 | Update notice | The app says when a newer release is out. |
 
-Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
+1.2.1 fixes an old avatar returning after an avatar change. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
 
 ## Features
 

@@ -1,5 +1,11 @@
 # Release Log
 
+## 1.2.1 (2026-12-07)
+
+- After an avatar change, the old avatar's clips no longer play beside the new picture. The app deletes them when the avatar changes and fetches the new ones again 10 minutes, one hour and six hours later.
+
+Not tested: the avatar change fix has not run against a real avatar change.
+
 ## 1.2 (2026-12-07)
 
 ### Live Call (Experimental)

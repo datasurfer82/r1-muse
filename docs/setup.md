@@ -106,6 +106,8 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 |---|---|
 | "Couldn't connect to Muse" or "Your Muse is asleep" | The Muse machine sleeps after idle minutes. The app retries. Opening the Muse phone app wakes it. |
 | Avatar stays a grey disc | Same cause. The avatar downloads after the first connection. |
+| The camera stays facing down and does not turn | The R1 turns the camera itself when the camera opens: back by default, front with the wheel. If it does not, open the camera while running `adb logcat | grep m35774`. Lines with `run` and `done` mean the motor was driven. Report the result with the output of `adb shell getprop ro.vendor.build.fingerprint`. |
+| The new avatar shows, then the old one returns | Open **Settings > Agent > Refresh avatar**. Fixed in 1.2.1. |
 | Side button does nothing | Run `scripts/install.sh` again and read its checks. Force-stopping the app turns the service off. |
 | No song shown | On the R1, open **Settings > Music controls** and allow access. |
 | Install fails with a signature error | A build signed with another key is installed. Replacing it requires uninstalling, which removes the pairing. |

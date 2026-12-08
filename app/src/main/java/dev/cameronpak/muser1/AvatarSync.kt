@@ -58,6 +58,22 @@ internal object AvatarSync {
             val same = revision != 0L && prefs.getLong("revision", -1) == revision && prefs.getString("clips", null) == offered
             dir(context).mkdirs()
             var complete = true
+            // A different avatar: the old one's clips must not play on beside the new picture while the new clips
+            // are fetched, or if one of them cannot be had. Without clips the new still is shown.
+            val now = System.currentTimeMillis()
+            if (revision != 0L && prefs.getLong("seen_revision", -1) != revision) {
+                val firstRunOfThisCheck = !prefs.contains("seen_revision") && prefs.getLong("revision", -1) == revision
+                if (!firstRunOfThisCheck) {
+                    (CLIPS + "call_idle").forEach { File(dir(context), "$it.mp4").delete() }
+                    changed = true; onChanged()
+                }
+                prefs.edit().putLong("seen_revision", revision).putLong("changed_at", if (firstRunOfThisCheck) 0L else now).putInt("rechecks", 0).apply()
+            }
+            // Muse makes a new avatar's clips after its picture, and for a while can still hand out the old ones
+            // under the same address. So the clips are fetched again 10 minutes, an hour and six hours after a
+            // change, and replaced where they differ.
+            val rechecks = prefs.getInt("rechecks", 0); val changedAt = prefs.getLong("changed_at", 0L)
+            val recheck = same && changedAt != 0L && rechecks < RECHECK_AFTER_MS.size && now - changedAt > RECHECK_AFTER_MS[rechecks]
             fun url(node: JSONObject?): String? {
                 val value = node?.optString("dark").orEmpty().ifBlank { node?.optString("light").orEmpty() }
                 return value.takeIf { it.startsWith(PREFIX) && it.length <= 511 }
@@ -87,12 +103,14 @@ internal object AvatarSync {
                     if (!same && target.exists()) { target.delete(); changed = true; onChanged() }
                     continue
                 }
-                if (same && target.length() > 0) continue
+                if (same && !recheck && target.length() > 0) continue
+                val before = digest(target)
                 if (download(connection, path, target)) {
+                    if (before != null && before == digest(target)) continue          // a recheck that found the same clip
                     // Before the clip is first shown: is its backdrop pale? Then the screen cuts it out from the start.
                     if (name == "idle") measureBackdrop(context, target)
                     changed = true; onChanged()
-                } else complete = false
+                } else if (target.length() == 0L) complete = false
             }
             // Diagnostic: the light-appearance copies, to compare with the dark ones we show.
             for (name in listOf("working", "idle", "waiting_for_subagents", "connecting")) {
@@ -105,6 +123,7 @@ internal object AvatarSync {
                 val target = File(dir(context), "call_idle.mp4")
                 if (!same || target.length() == 0L) { if (download(connection, path, target)) { changed = true; onChanged() } }
             }
+            if (recheck) prefs.edit().putInt("rechecks", rechecks + 1).apply()
             if (complete) prefs.edit().putLong("revision", revision).putString("clips", offered).apply()
             Log.i(TAG, "avatar: sync done, changed=$changed complete=$complete revision=$revision was=${if (same) "same" else "different"}")
         } catch (error: kotlinx.coroutines.CancellationException) {
@@ -129,6 +148,11 @@ internal object AvatarSync {
         if (small !== frame) small.recycle(); frame.recycle()
         context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).edit().putBoolean("pale_backdrop", bright == 4).apply()
     }
+
+    private val RECHECK_AFTER_MS = longArrayOf(10 * 60_000L, 60 * 60_000L, 6 * 60 * 60_000L)
+    private fun digest(file: File): String? = if (file.length() == 0L) null else runCatching {
+        java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
+    }.getOrNull()
 
     private suspend fun download(connection: MuseConnection, path: String, target: File): Boolean {
         repeat(4) {
