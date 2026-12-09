@@ -568,6 +568,11 @@ class MainActivity : MuseActivity() {
                         }
                         screen.showOverlay(CutPicker(this, ui.getInt("avatar_shape", 50), ui.getInt("avatar_cut", 0).coerceIn(0, 50), AvatarSync.accentBright(this), frame, screen.paleBackdrop,
                             { shape, cut -> ui.edit().putInt("avatar_shape", shape).putInt("avatar_cut", cut).apply(); screen.shapeVideo() }) { screen.hideOverlay(); screen.refreshSettings() }) },
+                    SettingsRow("Appearance", "Avatar size", { when (ui.getInt("avatar_zoom", 100)) { 100 -> "Full height"; 66 -> "Large"; 33 -> "Medium"; else -> "Whole avatar" } }) {
+                        // Steps from filling the height, where a wide avatar loses its sides, down to showing all of it.
+                        ui.edit().putInt("avatar_zoom", when (ui.getInt("avatar_zoom", 100)) { 100 -> 66; 66 -> 33; 33 -> 0; else -> 100 }).apply()
+                        screen.requestLayout(); screen.invalidate()
+                    },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
                         val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
                         ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },

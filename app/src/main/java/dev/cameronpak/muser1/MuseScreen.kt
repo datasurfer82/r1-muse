@@ -1689,7 +1689,9 @@ internal class MuseScreen(
         }
         // Standby: the square clip fills the screen's height, top to bottom; its empty sides run off the edges.
         // The working clip is a wide scene (Muse at a laptop), so it is shown whole instead of cropped at the sides.
-        val full = if (working) min(w, h) else maxOf(w, h)
+        // Settings, Avatar size: 100 fills the height (the sides run off), 0 fits the width (the whole clip shows).
+        val zoom = context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getInt("avatar_zoom", 100).coerceIn(0, 100) / 100f
+        val full = if (working) min(w, h) else min(w, h) + (maxOf(w, h) - min(w, h)) * zoom
         val fullTop = (h - full) / 2
         val down = min(w, h) * .80f                // moved down under the text
         val downTop = h - down - dp(2)
