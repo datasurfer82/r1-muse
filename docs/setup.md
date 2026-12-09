@@ -124,7 +124,7 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - The phone link was tested with one phone. It needs the Muse phone app running and connected to Muse.
 - One phone holds the phone link at a time. Setting it up from a second phone ends it for the first.
 - Without the Bluetooth pairing in step 5 of [Phone Link](#phone-link), the phone cannot find the R1 again after a disconnect.
-- The R1 and the phone share one token pair. Before 1.3.1 a renewal on one side could leave the other with a dead copy: turns failed, or the R1 reported that pairing needs renewal. 1.3.1 keeps the two in step. If either still happens, set the gadget up again from the phone.
+- The R1 and the phone share one token pair. In the first 1.3 builds a renewal on one side could leave the other with a dead copy: turns failed, or the R1 reported that pairing needs renewal. The current 1.3 keeps the two in step. If either still happens, set the gadget up again from the phone.
 - The release build is debuggable, which the USB token import requires. A person with the unlocked device and an authorised cable can read app data.
 
 ## Troubleshooting

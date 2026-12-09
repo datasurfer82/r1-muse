@@ -1,14 +1,5 @@
 # Release Log
 
-## 1.3.1 (2026-12-09)
-
-Phone link fixes. Install this if **Phone link** is on.
-
-- Turns no longer fail with "The phone could not reach Muse" while the phone shows the R1 as connected. The R1 and the phone each hold a copy of the same token pair, and when one of them renewed it the other was left with a dead copy. The phone can now hand a renewed pair back to the R1, and when the R1 renews the pair it ends the Bluetooth link for a moment so the phone takes the new one.
-- Sending a photo with only the phone link up says that photos need Wi-Fi. The photo is kept and sent when the R1 is back online, while the app stays open.
-
-Tested: turns over the phone link, then the R1's own connection, on one R1 with a Samsung Galaxy Z Fold 8. The hand-back of a renewed pair was not observed directly.
-
 ## 1.3 (2026-12-09)
 
 ### Phone Link (Experimental)
@@ -28,7 +19,16 @@ Tested: turns over the phone link, then the R1's own connection, on one R1 with 
 
 - The app no longer stops responding when the avatar changes clips while the video decoder is slow. Old clips are released in the background.
 
-The first 1.3 build, published for about an hour on 2026-12-09, advertised once a second, and a phone could take minutes to find the R1 again. This build advertises ten times a second. Install it again if the earlier one is on the device.
+### Changes Since the First 1.3 Build
+
+1.3 was republished twice on 2026-12-09. Install it again if an earlier 1.3 build is on the device and **Phone link** is on.
+
+- Turns no longer fail with "The phone could not reach Muse" while the phone shows the R1 as connected. The R1 and the phone each hold a copy of the same token pair, and when one of them renewed it the other was left with a dead copy. The phone can now hand a renewed pair back to the R1, and when the R1 renews the pair it ends the Bluetooth link for a moment so the phone takes the new one.
+- Sending a photo with only the phone link up says that photos need Wi-Fi. The photo is kept and sent when the R1 is back online, while the app stays open.
+
+- The first build advertised once a second, and a phone could take minutes to find the R1 again. This build advertises ten times a second.
+
+The hand-back of a renewed token pair was not observed directly: turns failed before the change and completed after it.
 
 Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. Voice only: no reply text, cards, pictures or live calls over the phone link.
 
