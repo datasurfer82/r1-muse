@@ -58,7 +58,26 @@ class MuseConnection(
     private val onShowImage: (requestId: String, path: String, durationMs: Long) -> Unit = { _, _, _ -> },
     private val onExtra: (kind: String, data: JSONObject) -> Unit = { _, _ -> },
     private val onClock: (requestId: String, command: String, params: JSONObject) -> Unit = { _, _, _ -> },
+    /**
+     * Non-null: this session runs through the owner's phone over Bluetooth instead of this r1's own network
+     * (muse-gadget-sdk, protocols/mgcommands.h, Device session). The phone holds the encrypted link to Muse; each
+     * message here is one request envelope, and [tunnelMessage] takes the response envelopes that come back.
+     */
+    private val tunnel: ((ByteArray) -> Boolean)? = null,
+    /** The largest message the phone takes through the tunnel. */
+    private val tunnelMax: () -> Int = { 0 },
 ) {
+    val viaTunnel get() = tunnel != null
+    // Over the tunnel the control stream is the Muse daemon's, as for the SDK's Bluetooth gadgets.
+    private val controlPath get() = if (tunnel != null) "/link-control" else "/api/gadget/control"
+    private val controlService get() = if (tunnel != null) 0 else GADGET_SERVICE
+    /** One message from Muse through the tunnel. */
+    fun tunnelMessage(message: ByteArray) {
+        try { synchronized(lock) { if (!closed) handle(WireCodec.decodeResponseEnvelope(message)) } }
+        catch (error: Exception) { onDiagnostic("decode_failure_" + error.javaClass.simpleName); fail() }
+    }
+    /** The phone closed the tunnel, or went away. */
+    fun tunnelLost() { if (!closed) { onDiagnostic("tunnel_lost"); fail() } }
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS).build()
@@ -83,13 +102,13 @@ class MuseConnection(
     }
     private fun sendControl(json: JSONObject?) {
         if (controlId == 0L || closed) return
-        sendFrame(ServiceFrame(controlId, BodyChunk(controlMessage(json), false)), GADGET_SERVICE)
+        sendFrame(ServiceFrame(controlId, BodyChunk(controlMessage(json), false)), controlService)
     }
     private fun openControl() {
         controlId = ids.getAndIncrement()
         registerId = java.util.UUID.randomUUID().toString()
         controlBuffer.reset()
-        sendFrame(ServiceFrame(controlId, ApplicationRequest("POST", "/api/gadget/control", emptyList(), byteArrayOf(), false)), GADGET_SERVICE)
+        sendFrame(ServiceFrame(controlId, ApplicationRequest("POST", controlPath, emptyList(), byteArrayOf(), false)), controlService)
         val guideSpec = JSONObject().put("description", "This device's usage guide (Markdown): what it is, its controls and limits.")
             .put("required", JSONObject()).put("optional", JSONObject())
         val params = JSONObject().put("node_id", refreshDeviceId).put("display_name", "Rabbit r1")
@@ -254,6 +273,20 @@ class MuseConnection(
     }
 
     suspend fun connect() {
+        if (tunnel != null) {
+            onStatus("Connecting"); onDiagnostic("tunnel_start")
+            try {
+                synchronized(lock) {
+                    check(!closed)
+                    subscription = start("POST", "/chat/subscribe", listOf(Header("content-type", "application/json"),
+                        Header("accept", "application/x-ndjson")), ready, "{}".toByteArray())
+                    try { openControl() } catch (_: Exception) { closeControl("gadget_register_failed") }
+                }
+                withTimeout(30_000) { ready.await() }
+                onDiagnostic("ready"); onStatus("Connected")
+            } catch (error: Exception) { onDiagnostic("connect_failure_" + error.javaClass.simpleName); close(); throw IllegalStateException("Muse connection failed", error) }
+            return
+        }
         onStatus("Connecting");onDiagnostic("account_start")
         try {
             // Check the saved access token first. Restarting or updating the UI must not
@@ -402,7 +435,7 @@ class MuseConnection(
         val completed = CompletableDeferred<Unit>()
         val id: Long
         synchronized(lock) {
-            check(!closed && noise != null && subscription != 0L && ready.isCompleted && !ready.isCancelled)
+            check(!closed && (noise != null || tunnel != null) && subscription != 0L && ready.isCompleted && !ready.isCancelled)
             transcriptAfterSeq = afterSeq ?: replies.lastSeq
             replies.begin()
             id = start("POST", "/chat/stream", listOf(Header("content-type", "application/json")), completed, end = false)
@@ -563,6 +596,26 @@ class MuseConnection(
     }
 
     private fun sendFrame(frame: ServiceFrame, service: Int = 0) {
+        val through = tunnel
+        if (through != null) {
+            // The phone takes messages of a limited size, so a large body goes as a request and then body chunks.
+            val piece = (tunnelMax() - 2048).coerceIn(1024, 48_000)
+            val value = frame.value
+            val body = when (value) { is ApplicationRequest -> value.body; is BodyChunk -> value.data; else -> ByteArray(0) }
+            val end = when (value) { is ApplicationRequest -> value.end; is BodyChunk -> value.end; else -> true }
+            if (body.size <= piece) { check(through(WireCodec.requestEnvelope(frame, service))) { "Tunnel closed" }; return }
+            var at = 0
+            while (at < body.size) {
+                val part = body.copyOfRange(at, minOf(body.size, at + piece)); val last = at + part.size >= body.size
+                val next = if (at == 0 && value is ApplicationRequest) ApplicationRequest(value.verb, value.path, value.headers, part, false)
+                    else BodyChunk(part, last && end)
+                check(through(WireCodec.requestEnvelope(ServiceFrame(frame.streamId, next), service))) { "Tunnel closed" }
+                at += part.size
+            }
+            // A request that ended with its body needs the end marked when the body went out in pieces from the start.
+            if (value is ApplicationRequest && end && body.size <= piece) Unit
+            return
+        }
         val cipher = noise ?: error("Not connected")
         cipher.encrypt(WireCodec.requestEnvelope(frame, service)).forEach { check(ws?.send(ByteString.of(*it)) == true) }
     }
@@ -576,6 +629,7 @@ class MuseConnection(
 
     /** Local addition: the SDK's voice connection to this Muse, opened and ready for one call; null if it cannot be had. */
     internal suspend fun voiceLink(): VoiceLink? {
+        if (tunnel != null) return null     // a live call needs this r1's own network
         val vm = fetchVm(credentials.accessToken) ?: return null
         val link = VoiceLink(client, vm.id, vm.token) { note(it) }
         return try { link.open(); link } catch (_: Exception) { link.close(); null }
@@ -625,7 +679,7 @@ class MuseConnection(
         var id = 0L
         try {
             synchronized(lock) {
-                check(!closed && noise != null) { "Not connected" }
+                check(!closed && (noise != null || tunnel != null)) { "Not connected" }
                 id = ids.getAndIncrement()
                 streams[id] = Stream(path, null, limit, result)
                 sendFrame(ServiceFrame(id, ApplicationRequest("GET", path, headers, byteArrayOf(), true)), service)

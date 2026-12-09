@@ -8,7 +8,7 @@ Not affiliated with Meta or Rabbit.
 
 | Feature | Description |
 |---|---|
-| Phone link | With no Wi-Fi or mobile data, the R1 reaches Muse through the Muse phone app over Bluetooth. Voice only. Off by default. Experimental. |
+| Phone link | With no Wi-Fi or mobile data, the R1 reaches Muse through the Muse phone app over Bluetooth. Conversation, pictures, cards and photo questions work as on Wi-Fi. Live calls do not. Off by default. Experimental. |
 
 | Platform | Phone link status |
 |---|---|
@@ -23,7 +23,7 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 |---|---|
 | Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. An avatar with a light backdrop is shown in a cutout with an adjustable shape and size. |
 | Voice | Hold the side button to talk. Replies are spoken in the Muse voice. |
-| Phone Link | Voice turns through the Muse phone app over Bluetooth when the R1 has no connection of its own. Experimental on Android, tested on one phone. iOS is being worked on. |
+| Phone Link | The R1's Muse session through the Muse phone app over Bluetooth when the R1 has no connection of its own. Everything but live calls. Experimental on Android, tested on one phone. iOS is being worked on. |
 | Live Call | Double press the side button for a spoken conversation with Muse. Muse's live picture of the avatar is shown and its mouth moves. Experimental. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |

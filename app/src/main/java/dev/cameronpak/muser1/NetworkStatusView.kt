@@ -28,11 +28,15 @@ internal class NetworkStatusView(context: Context): View(context) {
     fun start(){stop();running=true;handler.post(poll)}
     fun stop(){running=false;handler.removeCallbacks(poll)}
     @Suppress("DEPRECATION", "MissingPermission")
+    companion object { /** Set by the main screen: true while Muse is reached through the phone link. */
+        @Volatile var viaPhone: (() -> Boolean)? = null }
     private fun refresh(){
         val cm=context.getSystemService(ConnectivityManager::class.java)
         val caps=runCatching{cm.getNetworkCapabilities(cm.activeNetwork)}.getOrNull()
         wifi=false;level=null;online=caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true
         label=when {
+            // No network of its own, but the owner's phone is carrying the link to Muse over Bluetooth.
+            caps==null && viaPhone?.invoke()==true -> { online=true; "Phone" }
             caps==null -> UiText.text(context,"연결 없음","未接続","Offline")
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {

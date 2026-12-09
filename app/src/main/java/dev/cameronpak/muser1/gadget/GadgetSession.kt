@@ -23,6 +23,7 @@ internal class GadgetSession(
     private val saveTokens: (access: String, refresh: String) -> Boolean = { _, _ -> false },
     /** The most bytes one notification may carry (ATT_MTU - 3). */
     private val room: () -> Int = { 97 },
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     interface Listener {
         /** The phone's view of the turn: idle, thinking, responding, done or error. */
@@ -40,6 +41,12 @@ internal class GadgetSession(
         fun playStop(keep: Boolean) {}
         /** Encoded bytes held and not yet played, and the same as milliseconds. */
         fun playQueued(): Pair<Int, Int> = 0 to 0
+        /** The tunnel to Muse through the phone opened: a new session, nothing carried over from an earlier one. */
+        fun tunnelOpened() {}
+        /** The tunnel is not open (any more). [state] is the phone's reason, see the protocol's session states. */
+        fun tunnelClosed(state: Int) {}
+        /** One whole message from Muse through the tunnel. */
+        fun tunnelMessage(message: ByteArray) {}
     }
     var listener: Listener = object : Listener {}
 
@@ -58,6 +65,17 @@ internal class GadgetSession(
     private var inCounter = 0
     private var update: java.io.ByteArrayOutputStream? = null
     private var updateTotal = 0
+    // The tunnel: this r1's own Muse session, carried by the phone (the protocol's device session).
+    private var clientMax = 0
+    private var clientWindow = 0
+    private var sendCredit = 0L
+    var tunnelOpen = false; private set
+    private var tunnelWanted = false
+    private var askAgainAt = 0L
+    private var askDelay = 1000L
+    private var incoming: java.io.ByteArrayOutputStream? = null
+    private var incomingTotal = 0
+    private val outgoing = ArrayDeque<ByteArray>()
     private var controlOn = false
     private var dataOn = false
     private var statusAsked = false
@@ -67,15 +85,14 @@ internal class GadgetSession(
     var streaming = false; private set
     private var streamFrame = 40
     private var received = 0L
-    private val clock: () -> Long = { System.nanoTime() / 1_000_000 }
 
     fun reset() { val was = statusAsked
         if (capturing) { capturing = false; listener.capture(false) }; if (streaming) { streaming = false; listener.playStop(false) }
-        buttonTurn = false; pressedAt = 0; sealKeys = null; sealOpen = false; update = null; proved = false; pushToTalk = false; pending = null; controlOn = false; dataOn = false; statusAsked = false; clientApp = "" ; if (was) listener.ended() }
+        buttonTurn = false; pressedAt = 0; sealKeys = null; sealOpen = false; update = null; endTunnel(0, tell = was); proved = false; pushToTalk = false; pending = null; controlOn = false; dataOn = false; statusAsked = false; clientApp = "" ; if (was) listener.ended() }
     fun subscribed(control: Boolean, on: Boolean) { if (control) controlOn = on else dataOn = on }
     val ready get() = controlOn && dataOn && statusAsked
 
-    fun onControl(bytes: ByteArray) {
+    @Synchronized fun onControl(bytes: ByteArray) {
         if (bytes.isEmpty()) return
         val command = bytes[0].toInt() and 255
         val body = bytes.copyOfRange(1, bytes.size)
@@ -130,7 +147,79 @@ internal class GadgetSession(
     /** LC3 frames from the microphone, whole frames only. */
     fun audio(frames: ByteArray) { if (capturing) { sentAudio += frames.size; send(false, frames) } }
     /** Call about every 250 ms while a reply stream is open. */
-    fun tick() { if (streaming) bufferUpdate() }
+    fun tick() { if (streaming) bufferUpdate(); retryTunnel() }
+
+    /** Ask the phone to open, or close, this r1's Muse session. Asked again with a growing wait while it stays wanted. */
+    @Synchronized fun wantTunnel(on: Boolean) {
+        if (tunnelWanted == on) return
+        tunnelWanted = on; askDelay = 1000; askAgainAt = 0
+        if (!sealOpen) return
+        if (on && !tunnelOpen) askOpen()
+        if (!on) { send(true, byteArrayOf(SESSION.toByte(), 2, 0)); endTunnel(0, tell = true) }
+    }
+    private fun askOpen() {
+        log("> session open_request")
+        send(true, byteArrayOf(SESSION.toByte(), 2, 1))
+        askAgainAt = clock() + 15_000.coerceAtLeast(askDelay.toInt())
+    }
+    @Synchronized private fun retryTunnel() {
+        if (tunnelWanted && sealOpen && !tunnelOpen && askAgainAt != 0L && clock() >= askAgainAt) askOpen()
+    }
+    private fun endTunnel(state: Int, tell: Boolean) {
+        val was = tunnelOpen
+        tunnelOpen = false; incoming = null; outgoing.clear(); sendCredit = clientWindow.toLong()
+        if (was && tell) listener.tunnelClosed(state)
+    }
+    /** One whole message for Muse. False if the tunnel is not open or the message is larger than the phone takes. */
+    @Synchronized fun tunnelSend(message: ByteArray): Boolean {
+        val keys = sealKeys
+        if (!tunnelOpen || keys == null || message.size + 20 > clientMax) return false
+        outgoing += fragments(3, seal(keys.first, keys.second, 1, outCounter++, message))
+        pump(); return true
+    }
+    /** The most bytes of one message the phone takes through the tunnel, less the sealing. */
+    val tunnelMax get() = (clientMax - 20).coerceAtLeast(0)
+    private fun pump() {
+        while (outgoing.isNotEmpty()) {
+            val next = outgoing.first()
+            val payload = next.size - if (next[2].toInt() and 1 != 0) 7 else 3
+            if (payload > sendCredit) return
+            sendCredit -= payload; outgoing.removeFirst(); send(true, next)
+        }
+    }
+    private fun tunnelData(body: ByteArray) {
+        val keys = sealKeys
+        if (!tunnelOpen || keys == null) { error(SESSION, INVALID_VALUE); return }
+        if (body.size < 2) { error(SESSION, INVALID_LENGTH); return }
+        val flags = body[1].toInt() and 255
+        if (flags and 4 == 0) { error(SESSION, INSECURE); return }
+        var at = 2
+        if (flags and 1 != 0) {
+            if (body.size < 6 || incoming != null) { incoming = null; error(SESSION, INVALID_VALUE); return }
+            incomingTotal = ByteBuffer.wrap(body, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            if (incomingTotal !in 20..DEVICE_MAX) { error(SESSION, INVALID_VALUE); return }
+            incoming = java.io.ByteArrayOutputStream(incomingTotal); at = 6
+        }
+        val buffer = incoming ?: run { error(SESSION, INVALID_VALUE); return }
+        if (body.size <= at || buffer.size() + body.size - at > incomingTotal) { incoming = null; error(SESSION, INVALID_VALUE); return }
+        buffer.write(body, at, body.size - at)
+        if (flags and 2 == 0) return
+        incoming = null
+        val blob = buffer.toByteArray()
+        // Every byte handled is given back, so the phone may send that much again.
+        send(true, byteArrayOf(SESSION.toByte(), 4) + u32(blob.size.toLong()))
+        val plain = if (blob.size == incomingTotal) unsealNext(keys, blob) else null
+        if (plain == null) { log("tunnel: a message failed its check"); error(SESSION, INVALID_VALUE); return }
+        listener.tunnelMessage(plain)
+    }
+    /** The phone's messages take counters in order. One may be skipped when the phone gave a message up. */
+    private fun unsealNext(keys: Pair<ByteArray, ByteArray>, blob: ByteArray): ByteArray? {
+        val counter = ByteBuffer.wrap(blob, 0, 4).int
+        if (counter < inCounter || counter > inCounter + 255) return null
+        val plain = unseal(keys.first, keys.second, 2, counter, blob) ?: return null
+        inCounter = counter + 1
+        return plain
+    }
     /** The reply has played to its end after a keep. */
     fun played() { if (streaming) { streaming = false; control(byteArrayOf(STREAM_AUDIO.toByte(), 3, 0)) } }
 
@@ -199,13 +288,17 @@ internal class GadgetSession(
                     body.size < 10 || body[1].toInt() != 1 -> error(SESSION, INVALID_VALUE)
                     else -> {
                         sealOpen = true; outCounter = 0; inCounter = 0; update = null
+                        clientMax = ByteBuffer.wrap(body, 2, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceIn(0, 16 * 1024 * 1024)
+                        clientWindow = ByteBuffer.wrap(body, 6, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceIn(0, clientMax)
+                        endTunnel(0, tell = true)
                         sealedSaved = (body[10].toInt() and 2) != 0
-                        send(true, byteArrayOf(SESSION.toByte(), 0, 1) + u32(4096L) + u32(4096L) + byteArrayOf(if (sealedSaved) 3 else 1))
+                        send(true, byteArrayOf(SESSION.toByte(), 0, 1) + u32(DEVICE_MAX.toLong()) + u32(DEVICE_MAX.toLong()) + byteArrayOf(if (sealedSaved) 3 else 1))
                         log("> session hello")
                         // Written by hand in the order the protocol names; the tokens hold no characters that need escaping.
                         val text = "{\"node_id\":\"${own.first}\",\"access_token\":\"${own.second}\",\"refresh_token\":\"${own.third}\"}"
                         fragments(6, seal(keys.first, keys.second, 1, outCounter++, text.toByteArray())).forEach { send(true, it) }
                         log("> session credentials (sealed)")
+                        if (tunnelWanted) askOpen()
                     }
                 }
             }
@@ -242,6 +335,28 @@ internal class GadgetSession(
                     fragments(8, seal(keys.first, keys.second, 1, outCounter++, answer)).forEach { send(true, it) }
                 } else send(true, byteArrayOf(SESSION.toByte(), 8, if (saved) 1 else 0))
             }
+            1 -> {
+                if (!sealOpen) { error(SESSION, INVALID_VALUE); return }
+                if (body.size < 4) { error(SESSION, INVALID_LENGTH); return }
+                val state = body[1].toInt() and 255
+                log("< session state $state")
+                // Any state starts from nothing: partial messages, the queue and the credit all go.
+                endTunnel(state, tell = state != 2)
+                when (state) {
+                    // The phone may open the session unasked. With a connection of its own this r1 has no use for a
+                    // second one, so it asks the phone to close it again.
+                    2 -> if (tunnelWanted) { tunnelOpen = true; askAgainAt = 0; askDelay = 1000; listener.tunnelOpened() }
+                        else { log("> session open_request 0 (not needed)"); send(true, byteArrayOf(SESSION.toByte(), 2, 0)) }
+                    1 -> askAgainAt = clock() + 20_000
+                    // Not enrolled, refused or too large: asking again cannot fix these.
+                    4, 5, 6 -> askAgainAt = 0
+                    else -> if (tunnelWanted) { askAgainAt = clock() + askDelay; askDelay = (askDelay * 2).coerceAtMost(if (state == 3) 15_000 else 60_000) }
+                }
+            }
+            3 -> tunnelData(body)
+            4 -> { if (body.size < 5) { error(SESSION, INVALID_LENGTH); return }
+                sendCredit += ByteBuffer.wrap(body, 1, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL; pump() }
+            5 -> incoming = null
             else -> { log("unhandled session command ${body[0].toInt() and 255}"); error(SESSION, UNSUPPORTED) }
         }
     }
@@ -268,9 +383,10 @@ internal class GadgetSession(
         control(byteArrayOf(CHANGE_DATA_TYPE.toByte(), captureCodec.toByte()) + u16(captureRate) + byteArrayOf(1) + u16(frameBytes()) + u16(10000))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), START_MIC.toByte(), STOP_MIC.toByte(), REQUEST_STATUS.toByte(), STREAM_AUDIO.toByte(),
             DEVICE_ACTION.toByte(), TOKEN_PROOF.toByte(), GET_SETTINGS.toByte(), SET_SETTINGS.toByte(), ASSISTANT_STATE.toByte(), SESSION.toByte()))
-        // Sealed (1), credentials only (4): this r1 keeps its own link to Muse. Client refreshes (2): the phone may
-        // swap the token pair for a new one, and must write the new pair back, or this r1's copy would be dead.
-        control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SESSION.toByte(), 7))
+        // Sealed (1). Client refreshes (2): the phone may swap the token pair for a new one, and must write the new
+        // pair back, or this r1's copy would be dead. Not "credentials only": the phone can also carry this r1's own
+        // Muse session, which the r1 asks for when it has no connection of its own.
+        control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SESSION.toByte(), 3))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), START_MIC.toByte(), LC3.toByte()))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SET_SETTINGS.toByte(),
             SPEC_VERSION.toByte(), PUSH_TO_TALK.toByte(), AUDIO_CODEC.toByte(), SPEAKER_VOLUME.toByte(), CLIENT_APP.toByte()))
@@ -370,6 +486,8 @@ internal class GadgetSession(
         const val SESSION = 0x89
         /** Encoded reply audio held at most: 4 s at 32 kb/s. */
         const val BUFFER = 16000
+        /** The largest message, and the most unconsumed bytes, this r1 takes through the tunnel. */
+        const val DEVICE_MAX = 1024 * 1024
         private val DEVICE_LABEL = "mg token proof v1 device".toByteArray()
         private val CLIENT_LABEL = "mg token proof v1 client".toByteArray()
 

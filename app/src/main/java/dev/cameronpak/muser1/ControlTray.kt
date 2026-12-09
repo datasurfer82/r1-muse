@@ -26,6 +26,8 @@ import kotlin.math.sin
  * clock, Wi-Fi) and a row of accent-coloured blob buttons.
  */
 internal class ControlTray(context: Context) : View(context) {
+    companion object { /** 0 no link to Muse, 1 this r1's own network, 2 through the owner's phone. Set by the main screen. */
+        @Volatile var linkKind: (() -> Int)? = null }
     class Item(val icon: String, val action: () -> Unit)
 
     var items: List<Item> = emptyList()
@@ -156,11 +158,25 @@ internal class ControlTray(context: Context) : View(context) {
         canvas.drawLine(bx + dp(26.5f), by + dp(4f), bx + dp(26.5f), by + dp(9f), ink)
         ink.style = Paint.Style.FILL
         canvas.drawRoundRect(bx + dp(2.5f), by + dp(2.5f), bx + dp(2.5f) + dp(19f) * level / 100f, by + dp(10.5f), dp(1.5f), dp(1.5f), ink)
-        // Wi-Fi, right of the clock.
+        // The link to Muse, right of the clock: Wi-Fi arcs for this r1's own network, a phone while the owner's
+        // phone carries it, dimmed arcs with a stroke through them when there is none.
         ink.style = Paint.Style.STROKE
         val wx = width / 2f + dp(62f); val wy = y - dp(3f)
-        for (ring in 1..3) canvas.drawArc(wx - dp(4f) * ring, wy - dp(4f) * ring, wx + dp(4f) * ring, wy + dp(4f) * ring, -135f, 90f, false, ink)
-        ink.style = Paint.Style.FILL; canvas.drawCircle(wx, wy, dp(1.6f), ink)
+        when (linkKind?.invoke() ?: 1) {
+            2 -> {
+                canvas.drawRoundRect(wx - dp(5f), wy - dp(12f), wx + dp(5f), wy + dp(4f), dp(2.5f), dp(2.5f), ink)
+                ink.style = Paint.Style.FILL; canvas.drawCircle(wx, wy + dp(1f), dp(1.2f), ink)
+            }
+            0 -> {
+                ink.alpha = alpha * 90 / 255
+                for (ring in 1..3) canvas.drawArc(wx - dp(4f) * ring, wy - dp(4f) * ring, wx + dp(4f) * ring, wy + dp(4f) * ring, -135f, 90f, false, ink)
+                ink.alpha = alpha; canvas.drawLine(wx - dp(9f), wy + dp(2f), wx + dp(9f), wy - dp(12f), ink)
+            }
+            else -> {
+                for (ring in 1..3) canvas.drawArc(wx - dp(4f) * ring, wy - dp(4f) * ring, wx + dp(4f) * ring, wy + dp(4f) * ring, -135f, 90f, false, ink)
+                ink.style = Paint.Style.FILL; canvas.drawCircle(wx, wy, dp(1.6f), ink)
+            }
+        }
         ink.alpha = 255
     }
 

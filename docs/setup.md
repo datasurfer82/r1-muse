@@ -91,7 +91,7 @@ Setting up the phone link replaces the R1's pairing. The R1 gets a new token and
 | Situation | Behaviour |
 |---|---|
 | R1 connected to Muse over Wi-Fi or mobile data | The side button uses that connection. Reply text, cards and pictures are shown. |
-| R1 offline, phone connected | The side button talks through the phone. The reply is spoken. Nothing is shown on screen. |
+| R1 offline, phone connected | The phone carries the R1's Muse session. Side-button turns, typed messages, reply text, pictures, cards and photo questions work. The link mark in the controls shows a phone. |
 | R1 offline, phone out of range | The side button reports no connection. |
 
 To turn the phone link off, select **Phone link** again. To move it to another phone, add the gadget from that phone: the first phone stops working with the R1.
@@ -119,7 +119,9 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - Muse draws the call picture, including the mouth. On a custom avatar the mouth may not match the avatar's design.
 - The call picture has a white backdrop and is shown in a cutout. Its framing was measured on one avatar.
 - A live call ends after 45 seconds of silence or after five minutes.
-- The phone link carries voice turns only: no reply text, cards, pictures, camera questions or live calls.
+- Live calls do not run over the phone link. A double press says that live calls need Wi-Fi.
+- The avatar does not refresh over the phone link. A changed avatar appears when the R1 is next online by itself.
+- A photo question takes several seconds longer over the phone link than on Wi-Fi.
 - The phone link does not set up from the Muse app on iOS or iPadOS. The app stops after the confirmation on the R1.
 - The phone link was tested with one phone. It needs the Muse phone app running and connected to Muse.
 - One phone holds the phone link at a time. Setting it up from a second phone ends it for the first.

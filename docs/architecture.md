@@ -36,6 +36,13 @@ Protocol notes:
   UDP, encrypted with a key the join message carries. If no route answers, the app falls back to a voice call,
   whose sound travels on the second connection.
 - No intent from outside the app may start a call: a call opens the microphone.
+- With no network of its own, the R1 asks the phone for a tunnel (the protocol's device session). `MuseConnection`
+  then sends the same request envelopes it sends over Wi-Fi, one per sealed session message, and takes response
+  envelopes back. The control stream is `POST /link-control` there, not `/api/gadget/control`. A body larger than
+  the phone's message limit goes as a request followed by body chunks. When the R1's own network returns, it asks
+  the phone to close the tunnel and connects directly.
+- A side-button turn over the phone link still goes as compressed audio to the phone, not as a recording through
+  the tunnel: it is several seconds faster. The reply text arrives through the tunnel as a message.
 - The phone link is a second way to Muse, not a second pairing. The phone app runs the turn as the R1, with the
   R1's own token pair, which it asks for on every connection. The R1 keeps refreshing that pair itself.
 - Android gives the R1 a new Bluetooth address every few minutes, and the phone app remembers a gadget by

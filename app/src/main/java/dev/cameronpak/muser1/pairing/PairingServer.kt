@@ -54,6 +54,7 @@ class PairingServer(
     private val advertisedName get() = if (gadgetKey != null) identity.gadgetName else identity.bleName
     /** What a read of the setup TX characteristic returns: the last plaintext status, or that the last one was encrypted. */
     @Volatile private var lastStatus = ""
+    private var ticker: Job? = null
     private var startedAt = 0L
     private val stale = java.util.Collections.synchronizedSet(HashSet<String>())
     private var armed = false
@@ -109,6 +110,10 @@ class PairingServer(
                 if (!namePreferences.contains("previous")) namePreferences.edit().putString("previous", adapter.name).commit()
                 if (!adapter.setName(advertisedName)) { close(); return false }
                 running = true
+                // The session's clock: reply-audio credit, and asking the phone again for the tunnel. It runs here,
+                // not in a screen's scope, so it lives exactly as long as this server does.
+                ticker?.cancel()
+                ticker = scope.launch { while (true) { delay(250); try { gadget?.tick() } catch (_: Exception) {} } }
                 pendingServices.clear()
                 if (gadget != null) { crypto.policy = "confirm_press"; pendingServices += gadgetServices() }
                 if (!server!!.addService(service)) { close(); return false }

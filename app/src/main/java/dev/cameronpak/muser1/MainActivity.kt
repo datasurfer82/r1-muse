@@ -585,7 +585,7 @@ class MainActivity : MuseActivity() {
                             .setMessage(rows.ifBlank { "Nothing so far. Commands and events Muse sends that this app does not handle are counted here." })
                             .setNegativeButton("Close", null)
                             .setPositiveButton("Clear") { _, _ -> unhandled.edit().clear().apply(); screen.refreshSettings() }.show() },
-                    SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else if (gadgetReady && !connected) "Needs Wi-Fi. Not available over the phone link" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
+                    SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else if (gadgetReady && (!connected || connection?.viaTunnel == true)) "Needs Wi-Fi. Not available over the phone link" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
                     SettingsRow("Agent", "Phone link", { phoneLinkLabel() }) { togglePhoneLink() },
                     SettingsRow("Agent", "Reconnect to Muse", { if (connected) "Connected" else "Offline" }) { disconnect(); connect() },
                     SettingsRow("Agent", "Refresh avatar", { avatarStatus }) {
@@ -1519,14 +1519,22 @@ class MainActivity : MuseActivity() {
         turnTimeout = scope.launch { delay(300_000); if (sending) { sending = false; disconnect(); updateStatus("REPLY TIMED OUT") } }
     }
 
+    private var renderPending = false
+    private var historySavedAt = 0L
     private fun receiveReply(id: String, text: String, done: Boolean) {
         wakeScreen()
         stayAwake()
         val current = activeTurn ?: return
         current.replies[id] = if (done && text.isNotEmpty()) text else current.replies.getOrDefault(id, "") + text
         if (done) current.replies[id] = takeInlinePictures(current.replies.getValue(id))
-        historyStore.save(history)
-        renderConversation()
+        // A reply arrives as many small pieces, sometimes dozens in one burst. Saving and redrawing the whole
+        // conversation for each one froze the app, so pieces are gathered: one redraw and one save for a burst.
+        if (done) { historyStore.save(history); renderConversation() }
+        else {
+            if (!renderPending) { renderPending = true; screen.postDelayed({ renderPending = false; renderConversation() }, 120) }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - historySavedAt > 2000) { historySavedAt = now; historyStore.save(history) }
+        }
         val fullReply = current.replies.getValue(id)
         if (fullReply.isNotBlank() && !replyStarted) {
             replyStarted = true; clearReplyWaiting()
@@ -1598,6 +1606,8 @@ class MainActivity : MuseActivity() {
     override fun onResume() {
         super.onResume()
         foreground = this
+        NetworkStatusView.viaPhone = { connected && connection?.viaTunnel == true }
+        ControlTray.linkKind = { if (connected && connection?.viaTunnel == true) 2 else if (ownNetwork()) 1 else if (gadgetReady) 2 else 0 }
         resumePhoneLink()
         if (::screen.isInitialized) { lockJob?.cancel(); screen.setLocked(false); screen.music.start(); watchClock()
             if (bluetoothPage.view.isAttachedToWindow) bluetoothPage.start() }
@@ -1722,6 +1732,7 @@ class MainActivity : MuseActivity() {
     private var gadgetTicker: Job? = null
     private var gadgetTurnAt = 0L
     private var gadgetTalking = false
+    private var gadgetSpeaking = false
     /** True when a phone is connected over the gadget link and has proved it is the owner's. */
     private val gadgetReady get() = phoneLink?.gadget?.let { it.ready && it.proved } == true
     private val phoneLinkOn get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("phone_link", false)
@@ -1731,6 +1742,11 @@ class MainActivity : MuseActivity() {
         phoneLink == null -> "On. Not running"
         else -> "On. Waiting for your phone"
     }
+    private fun ownNetwork(): Boolean = getSystemService(android.net.ConnectivityManager::class.java).let { cm ->
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
+    /** Ask the phone for the tunnel exactly while it is needed: the phone is there and this r1 has no network. */
+    private fun updateTunnel() { phoneLink?.gadget?.wantTunnel(gadgetReady && !ownNetwork()) }
+    private val tunnelInbox = java.util.concurrent.Executors.newSingleThreadExecutor()
     /** Settings, Phone link: switch the link on or off. Switching on asks for Bluetooth first when it is missing. */
     private fun togglePhoneLink() {
         val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
@@ -1798,19 +1814,30 @@ class MainActivity : MuseActivity() {
             } catch (_: Exception) { false } })
         val session = server.gadget!!
         gadgetAudio?.close(); gadgetTicker?.cancel()
-        val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); if (on) gadgetTurnAt = android.os.SystemClock.elapsedRealtime() } }
+        val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); gadgetSpeaking = on
+            // While the reply plays, the avatar speaks; when it ends, it rests.
+            if (on) { gadgetTurnAt = android.os.SystemClock.elapsedRealtime(); updateStatus("MUSE IS SPEAKING") }
+            else { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } }
         gadgetAudio = audio
         session.listener = object : dev.cameronpak.muser1.gadget.GadgetSession.Listener {
-            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings() }; scope.launch { delay(1500); server.bond() }
+            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings(); updateTunnel() }; scope.launch { delay(1500); server.bond() }
                 // The phone link is up: clear a Wi-Fi failure notice, since talking works again.
                 runOnUiThread { if (!connected) { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } } }
             override fun ready() { android.util.Log.i("Gadget", "phone session ready"); runOnUiThread { screen.refreshSettings() } }
+            override fun tunnelOpened() { android.util.Log.i("Gadget", "tunnel open"); runOnUiThread {
+                // Leave a direct attempt that cannot succeed, and connect through the phone.
+                if (!connected && !ownNetwork()) { connection?.close(); connection = null; reconnectJob?.cancel(); reconnectJob = null; connect() } } }
+            override fun tunnelClosed(state: Int) { android.util.Log.i("Gadget", "tunnel closed, state $state")
+                val through = connection; tunnelInbox.execute { if (through?.viaTunnel == true) through.tunnelLost() } }
+            // Off the Bluetooth thread, and in order: the connection takes its own lock to handle a message.
+            override fun tunnelMessage(message: ByteArray) { val through = connection; tunnelInbox.execute { if (through?.viaTunnel == true) through.tunnelMessage(message) } }
             override fun ended() { android.util.Log.i("Gadget", "phone session ended"); runOnUiThread { gadgetTalking = false; screen.refreshSettings(); if (!connected) updateStatus(if (reconnectAttempt < 3) "CONNECTING" else "CONNECTION FAILED") } }
             override fun assistantState(state: Int) { android.util.Log.i("Gadget", "assistant state $state"); runOnUiThread { stayAwake()
                 // The same screen states a Wi-Fi turn uses, so the avatar thinks and rests the same way.
-                when (state) { 2 -> { screen.setWorking(true); updateStatus("SENDING VOICE NOTE") }
-                    3 -> { screen.setWorking(false); updateStatus("READY") }
-                    else -> { screen.setWorking(false); updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle()
+                // Thinking is the avatar's own thinking animation, as on Wi-Fi: no "Working" pill, which is for long tasks.
+                when (state) { 2 -> updateStatus("SENDING VOICE NOTE")
+                    3 -> if (!gadgetSpeaking) updateStatus("SENDING VOICE NOTE")
+                    else -> { if (!gadgetSpeaking) { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() }
                         if (state == 5) screen.flashPill("The phone could not reach Muse", 4000) } } } }
             override fun capture(on: Boolean) { android.util.Log.i("Gadget", "microphone $on"); audio.capture(on) }
             override fun playStart(frameBytes: Int) { audio.playStart(frameBytes) }
@@ -1818,7 +1845,6 @@ class MainActivity : MuseActivity() {
             override fun playStop(keep: Boolean) { android.util.Log.i("Gadget", "reply stop keep=$keep"); audio.playStop(keep) }
             override fun playQueued() = audio.queued()
         }
-        gadgetTicker = scope.launch { while (true) { delay(250); session.tick() } }
         val started = server.start()
         android.util.Log.i("Gadget", "link started=$started")
         if (started) phoneLink = server else { gadgetTicker?.cancel(); audio.close(); gadgetAudio = null }
@@ -1836,6 +1862,8 @@ class MainActivity : MuseActivity() {
             runOnUiThread {
                 if(!networkWatching || foreground!==this@MainActivity || network==lastValidatedNetwork)return@runOnUiThread
                 lastValidatedNetwork=network
+                // Its own network is back: leave the phone's tunnel and connect directly, which carries more.
+                if (connection?.viaTunnel == true) { phoneLink?.gadget?.wantTunnel(false); disconnect(); connect(); return@runOnUiThread }
                 if(!connected && connection==null) { reconnectAttempt=0;scheduleReconnect() }
             }
         }
@@ -1863,7 +1891,7 @@ class MainActivity : MuseActivity() {
         val link = connection
         when {
             inCall -> return
-            link == null || !connected -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
+            link == null || !connected || link.viaTunnel -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
             recording || sending -> { screen.flashPill("Busy. Try again in a moment"); return }
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { screen.flashPill("The microphone is not allowed"); return }
         }
@@ -1913,7 +1941,7 @@ class MainActivity : MuseActivity() {
         val link = connection
         when {
             inCall -> return
-            link == null || !connected -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
+            link == null || !connected || link.viaTunnel -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
             recording || sending -> { screen.flashPill("Busy. Try again in a moment"); return }
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { screen.flashPill("The microphone is not allowed"); return }
         }
@@ -2069,6 +2097,11 @@ class MainActivity : MuseActivity() {
         if(BuildConfig.DEMO)return
         if (connection != null || repairPairingRequested) return
         val credentials = store.credentials() ?: return
+        // With no network of its own, this r1 asks the owner's phone to carry its Muse session, and connects through
+        // that once it is open. With a network, it connects directly, and the phone carries nothing but voice.
+        updateTunnel()
+        val tunnelSession = phoneLink?.gadget
+        val overTunnel = tunnelSession?.tunnelOpen == true && !ownNetwork()
         lateinit var current: MuseConnection
         current = MuseConnection(credentials, store.sdkToken(), { fresh -> store.save(fresh); phoneLink?.dropPhone() },
             { value -> runOnUiThread {
@@ -2113,7 +2146,9 @@ class MainActivity : MuseActivity() {
                         .put("kind", "options_widget").put("widget_id", widgetId).put("message_id", messageId)
                         .put("option_index", index).put("interaction_id", java.util.UUID.randomUUID().toString()))
                 }
-            }, if (dark) 1500L else 0L) })
+            }, if (dark) 1500L else 0L) },
+            tunnel = if (overTunnel) ({ message -> tunnelSession?.tunnelSend(message) == true }) else null,
+            tunnelMax = { tunnelSession?.tunnelMax ?: 0 })
         connection = current
         current.voiceReplies = museVoice
         scope.launch {
@@ -2197,7 +2232,8 @@ class MainActivity : MuseActivity() {
     internal fun beginSideButtonRecording(): Boolean {
         if (inCall) return false          // the call has the microphone
         // Wi-Fi to Muse comes first: it carries cards, pictures and text. The phone link takes over when it is down.
-        if (gadgetReady && !connected && !recording) {
+        // Voice over the phone link is quicker than a recording sent through the tunnel, so a turn still goes that way.
+        if (gadgetReady && (!connected || connection?.viaTunnel == true) && !recording) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
             stopReplySpeech(); gadgetTalking = true; gadgetTurnAt = android.os.SystemClock.elapsedRealtime()
             android.util.Log.i("Gadget", "talk down"); stayAwake(); phoneLink?.gadget?.talkDown(); updateStatus("LISTENING"); return true

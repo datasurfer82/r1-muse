@@ -4,11 +4,13 @@
 
 ### Phone Link (Experimental)
 
-- The R1 can reach Muse through the Muse phone app over Bluetooth when it has no Wi-Fi or mobile data. Hold the side button to talk; the reply is spoken on the R1.
+- The R1 can reach Muse through the Muse phone app over Bluetooth when it has no Wi-Fi or mobile data. The phone carries the R1's whole Muse session: side-button turns, typed messages, reply text, pictures, cards and photo questions work as they do on Wi-Fi.
+- A side-button turn sends compressed speech to the phone, and the reply is spoken on the R1.
 - Off by default. Turn it on at **Settings > Agent > Phone link**, then add the R1 as a gadget in the Muse phone app and confirm on the R1.
 - Wi-Fi comes first. The phone link is used only while the R1's own connection to Muse is down.
 - One setup serves both links: the R1 keeps its own connection to Muse and the phone holds the Bluetooth link.
 - Live calls need the R1's own connection. With only the phone link up, a double press says so.
+- The link mark in the controls shows Wi-Fi, a phone, or no link.
 
 | Platform | Status |
 |---|---|
@@ -18,19 +20,21 @@
 ### Fixes
 
 - The app no longer stops responding when the avatar changes clips while the video decoder is slow. Old clips are released in the background.
+- The app no longer stops responding while a long reply streams in to a conversation with many pictures. Reply pieces are gathered into one redraw.
+- No "Working" label. Plain work is shown by the avatar's working animation. A named task still shows its pill.
 
 ### Changes Since the First 1.3 Build
 
-1.3 was republished twice on 2026-12-09. Install it again if an earlier 1.3 build is on the device and **Phone link** is on.
+1.3 was republished three times on 2026-12-09. Install it again if an earlier 1.3 build is on the device and **Phone link** is on.
 
 - Turns no longer fail with "The phone could not reach Muse" while the phone shows the R1 as connected. The R1 and the phone each hold a copy of the same token pair, and when one of them renewed it the other was left with a dead copy. The phone can now hand a renewed pair back to the R1, and when the R1 renews the pair it ends the Bluetooth link for a moment so the phone takes the new one.
-- Sending a photo with only the phone link up says that photos need Wi-Fi. The photo is kept and sent when the R1 is back online, while the app stays open.
+- The phone link carried voice only. It now carries the whole session.
 
 - The first build advertised once a second, and a phone could take minutes to find the R1 again. This build advertises ten times a second.
 
 The hand-back of a renewed token pair was not observed directly: turns failed before the change and completed after it.
 
-Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. Voice only: no reply text, cards, pictures or live calls over the phone link.
+Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. The avatar does not refresh over the phone link, and live calls do not run over it.
 
 ## 1.2.1 (2026-12-07)
 

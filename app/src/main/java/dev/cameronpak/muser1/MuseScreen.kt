@@ -998,7 +998,8 @@ internal class MuseScreen(
     val status = text("NOT PAIRED", 11f, muted)
     // Local addition: pictures from Muse. In the conversation they are a grid inside the bubble; when
     // they arrive they also cover the screen for a while (tap to put them away).
-    private val gridCache = object : android.util.LruCache<String, android.graphics.Bitmap>(10) {}
+    // Sized for a long conversation: with fewer entries than picture groups, every redraw decoded them all again.
+    private val gridCache = object : android.util.LruCache<String, android.graphics.Bitmap>(48) {}
     private fun decodePicture(file: java.io.File, target: Int): android.graphics.Bitmap? = runCatching {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.path, bounds)
@@ -1538,19 +1539,13 @@ internal class MuseScreen(
             pill(canvas, it, y, Color.rgb(255, 170, 60), ((notePillUntil - now) / 400f).coerceIn(0f, 1f)); y += dp(42); postInvalidateOnAnimation()
         }
         if (working && avatarPhase != Phase.LISTENING && page == 0) {
-            // As on the Charm: a small tool mark and plain words over the Muse's lower body ("Working"); a named
-            // task rides in a pale pill, in spaced capitals that scroll when they do not fit.
+            // A named task rides in a pale pill over the Muse's lower body, in spaced capitals that scroll when they
+            // do not fit. Work with no name shows no words.
             val note = activityNote.replace("\n", " ").trim()
             val centerY = if (musicShown) height * .78f else height * .88f
             val accent = AvatarSync.accentBright(context)
             if (note.isBlank()) {
-                pillText.textSize = dp(18).toFloat(); pillText.alpha = 255; pillText.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                val label = "Working"; val wide = pillText.measureText(label)
-                val left = (width - wide - dp(26)) / 2f
-                toolMark(canvas, left + dp(8), centerY, dp(8).toFloat(), Color.WHITE)
-                pillText.color = Color.WHITE; pillText.setShadowLayer(dp(6).toFloat(), 0f, 0f, Color.argb(160, 0, 0, 0))
-                canvas.drawText(label, left + dp(26), centerY + dp(6), pillText)
-                pillText.clearShadowLayer()
+                // No words for plain work: the avatar's own working animation says it. Only a named task gets a pill.
             } else {
                 val hsv = FloatArray(3).also { Color.colorToHSV(accent, it) }
                 val pale = if (hsv[1] > .12f) Color.HSVToColor(floatArrayOf(hsv[0], .22f, 1f)) else Color.rgb(232, 234, 244)

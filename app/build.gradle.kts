@@ -8,7 +8,7 @@ android {
         applicationId = "dev.cameronpak.muser1"
         minSdk = 29
         targetSdk = 34
-        versionCode = 36
+        versionCode = 37
         versionName = "1.3"
         buildConfigField("boolean", "DEMO", "false")
     }

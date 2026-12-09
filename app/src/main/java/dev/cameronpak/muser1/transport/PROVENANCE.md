@@ -25,7 +25,7 @@ The phone link was written from the same SDK at commit `e1daf8d6` (2026-12-08):
 
 | File here | Source |
 |---|---|
-| `gadget/GadgetSession.kt` | Written from the protocol description in `protocols/mgcommands.h` and `protocols/README.md`. Sealing follows `protocols/test-vectors/mg_session_seal_ref.py`. |
+| `gadget/GadgetSession.kt` | Written from the protocol description in `protocols/mgcommands.h` and `protocols/README.md`. Sealing follows `protocols/test-vectors/mg_session_seal_ref.py`. The tunnel (session state, data, credit) follows `protocols/test-vectors/mg_session_ref.py`. |
 | `pairing/PairingServer.kt` (gadget setup, advertising) | `protocols/README.md` (Gadget setup v2), `portable/mg_link_setup/INTEGRATION.md`, `zephyr/src/mg_setup.c` |
 | `com/musegadgets/lc3/` | Copied unchanged from `android/lc3-kotlin` (a Kotlin translation of Google's liblc3; see the `NOTICE` beside it). |
 | `app/src/test/resources/mg-session-seal-v1.json` | Copied from `protocols/test-vectors/`. |
