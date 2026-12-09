@@ -1,5 +1,25 @@
 # Release Log
 
+## 1.3 (2026-12-09)
+
+### Phone Link (Experimental)
+
+- The R1 can reach Muse through the Muse phone app over Bluetooth when it has no Wi-Fi or mobile data. Hold the side button to talk; the reply is spoken on the R1.
+- Off by default. Turn it on at **Settings > Agent > Phone link**, then add the R1 as a gadget in the Muse phone app and confirm on the R1.
+- Wi-Fi comes first. The phone link is used only while the R1's own connection to Muse is down.
+- One setup serves both links: the R1 keeps its own connection to Muse and the phone holds the Bluetooth link.
+
+| Platform | Status |
+|---|---|
+| Muse app on Android | Works. Tested on a Samsung Galaxy Z Fold 8 with Muse 19.0.0. |
+| Muse app on iOS and iPadOS | Not working. Setup stops after the confirmation on the R1. Tested on an iPad with Muse 19.1.0. |
+
+### Fixes
+
+- The app no longer stops responding when the avatar changes clips while the video decoder is slow. Old clips are released in the background.
+
+Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. Voice only: no reply text, cards, pictures or live calls over the phone link.
+
 ## 1.2.1 (2026-12-07)
 
 - After an avatar change, the old avatar's clips no longer play beside the new picture. The app deletes them when the avatar changes and fetches the new ones again 10 minutes, one hour and six hours later.

@@ -11,6 +11,7 @@ This is a community prototype. Do not attach tokens, raw device backups, identif
 | Explicit photo Save | Android shared media gallery, Pictures/Muse. |
 | Voice memo | Audio to ElevenLabs, then editable text saved locally. No audio archive; not automatically sent to Muse. |
 | Make to-dos | Selected memo text to Muse after confirmation. Reviewed checklist saved separately; original memo retained. |
+| Phone link (off by default) | Voice audio goes to the owner's phone over Bluetooth, and from there to Muse. The phone proves it holds the key made at setup before the R1 opens the microphone for it or plays audio from it. The R1 hands its Muse token pair to that phone only after the proof, encrypted under a key derived from it. The proof key is stored with the other credentials. The microphone opens only on a side-button press on the R1. |
 | Display history, favorites, memos, checklists | App-private local text files, not separately application-encrypted. Android sandbox/storage security still applies. |
 
 Clearing local display history does not delete Muse's server-side conversation or separate favorite copies. Uninstalling/clearing app data loses local content and credentials. `adb install -r` preserves app data only with a compatible signature. Keep signing keys private.

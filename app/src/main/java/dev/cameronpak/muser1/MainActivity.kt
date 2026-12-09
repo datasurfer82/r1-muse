@@ -29,6 +29,8 @@ class MainActivity : MuseActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val store get() = (application as MuseApp).store
     private var pairing: PairingServer? = null
+    /** The Bluetooth link to the owner's phone (Settings, Phone link). It outlives the pairing window and screen-off. */
+    private var phoneLink: PairingServer? = null
     private var connection: MuseConnection? = null
     private var recorder: VoiceRecorder? = null
     private var sideButtonRecording = false
@@ -584,6 +586,7 @@ class MainActivity : MuseActivity() {
                             .setNegativeButton("Close", null)
                             .setPositiveButton("Clear") { _, _ -> unhandled.edit().clear().apply(); screen.refreshSettings() }.show() },
                     SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
+                    SettingsRow("Agent", "Phone link", { phoneLinkLabel() }) { togglePhoneLink() },
                     SettingsRow("Agent", "Reconnect to Muse", { if (connected) "Connected" else "Offline" }) { disconnect(); connect() },
                     SettingsRow("Agent", "Refresh avatar", { avatarStatus }) {
                         val link = connection
@@ -713,6 +716,7 @@ class MainActivity : MuseActivity() {
     override fun onNewIntent(next:Intent) {
         super.onNewIntent(next);setIntent(next)
         // Local test hook: adb shell am start -n …/.MainActivity --es r1_test tumble|celebrate|wake
+        if (BuildConfig.DEBUG) when (next.getStringExtra("r1_test")) { "gadget" -> { startGadgetLink(); return }; "gadget_fresh" -> { startGadgetLink(fresh = true); return }; "classic_fresh" -> { startClassicFresh(); return }; "gadget_stop" -> { pairing?.close(); pairing = null; stopPhoneLink(); return } }
         when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
     }
     internal val replyMuted get() = quietMode
@@ -1051,7 +1055,9 @@ class MainActivity : MuseActivity() {
     }
 
     private fun updateStatus(value: String) {
-        screen.setState(value)
+        // While the owner's phone carries the link, a lost Wi-Fi link to Muse is not a failure to report: the screen
+        // rests as it does on Wi-Fi, with no pill. Settings, Phone link says which link is up.
+        screen.setState(if (gadgetReady && !connected && value in WIFI_ONLY_STATES) "READY" else value)
         refreshLanguageControls()
         screen.setHistoryState(hasConversation, historyLoaded && !recording && !sending && !continuous)
     }
@@ -1592,6 +1598,7 @@ class MainActivity : MuseActivity() {
     override fun onResume() {
         super.onResume()
         foreground = this
+        resumePhoneLink()
         if (::screen.isInitialized) { lockJob?.cancel(); screen.setLocked(false); screen.music.start(); watchClock()
             if (bluetoothPage.view.isAttachedToWindow) bluetoothPage.start() }
         if (::screen.isInitialized && wokeFromStop) { wokeFromStop = false; screen.postDelayed({ screen.wake() }, 400) }
@@ -1687,6 +1694,9 @@ class MainActivity : MuseActivity() {
 
     private fun startPairing() {
         if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
+        // With the phone link on, the r1 is always open to a setup from the owner's phone: one Bluetooth server, not two.
+        if (phoneLink != null) { repairPairingRequested = false
+            screen.showNotice("In Muse on your phone, add a gadget.\n\nChoose ${store.identity.gadgetName}, then confirm here."); return }
         if (store.credentials() != null && !repairPairingRequested) { connect(); return }
         pairingRequested = true
         val needed = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
@@ -1705,6 +1715,107 @@ class MainActivity : MuseActivity() {
             screen.showNotice("In Muse on your phone, add a gadget.\n\nChoose ${store.identity.bleName}.\n\nThis r1 uses its current Wi-Fi connection.")
             pairingWindow = scope.launch { delay(120_000); if (store.credentials() == null || repairPairingRequested) { pairing?.close(); pairing = null;repairPairingRequested=false; updateStatus("PAIRING CLOSED") } }
         }
+    }
+
+    private val WIFI_ONLY_STATES = setOf("CONNECTION FAILED", "CONNECTING", "DISCONNECTED", "CONNECTION LOST", "READY")
+    private var gadgetAudio: dev.cameronpak.muser1.gadget.GadgetAudio? = null
+    private var gadgetTicker: Job? = null
+    private var gadgetTurnAt = 0L
+    private var gadgetTalking = false
+    /** True when a phone is connected over the gadget link and has proved it is the owner's. */
+    private val gadgetReady get() = phoneLink?.gadget?.let { it.ready && it.proved } == true
+    private val phoneLinkOn get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("phone_link", false)
+    private fun phoneLinkLabel() = when {
+        !phoneLinkOn -> "Off"
+        gadgetReady -> "On. Phone connected"
+        phoneLink == null -> "On. Not running"
+        else -> "On. Waiting for your phone"
+    }
+    /** Settings, Phone link: switch the link on or off. Switching on asks for Bluetooth first when it is missing. */
+    private fun togglePhoneLink() {
+        val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+        if (phoneLinkOn) { ui.edit().putBoolean("phone_link", false).apply(); stopPhoneLink(); screen.refreshSettings(); return }
+        if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
+        val needed = arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE)
+            .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) { requestPermissions(needed.toTypedArray(), 3); return }
+        if (!getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) {
+            screen.flashPill("Turn Bluetooth on first", 4000); startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); return
+        }
+        ui.edit().putBoolean("phone_link", true).apply()
+        startGadgetLink()
+        screen.refreshSettings()
+        if (phoneLink != null) screen.showNotice("Phone link is on.\n\nIn Muse on your phone, add a gadget and choose ${store.identity.gadgetName}.\n\nThen confirm here, and accept the Bluetooth pairing on both.")
+    }
+    private fun stopPhoneLink() { gadgetTicker?.cancel(); gadgetAudio?.close(); gadgetAudio = null; phoneLink?.close(); phoneLink = null; gadgetTalking = false }
+    /** Start the link if the owner switched it on and it is not running: at launch, and when Bluetooth comes back. */
+    private fun resumePhoneLink() {
+        if (!phoneLinkOn || phoneLink != null || store.sdkToken() == null) return
+        if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) return
+        if (!getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) return
+        startGadgetLink()
+    }
+    /** Local test of the Bluetooth gadget link: the r1 stays reachable for the phone, and setup is confirmed here. */
+    /** Diagnostic: the setup this app has always used (confirmed in the phone app, no gadget service), as a gadget
+     *  Muse has never seen, storing nothing. Shows whether a phone completes that older setup at all. */
+    private fun startClassicFresh() {
+        pairingWindow?.cancel(); pairing?.close(); stopPhoneLink()
+        val identity = DeviceIdentity(ByteArray(6).also(java.security.SecureRandom()::nextBytes)
+            .also { it[0] = ((it[0].toInt() or 2) and 0xfe).toByte() }.joinToString(":") { "%02x".format(it.toInt() and 255) })
+        val server = PairingServer(this, identity, store::sdkToken, { _ ->
+            android.util.Log.i("Gadget", "classic test: the phone handed over a token pair (not stored)"); false
+        }, { value -> android.util.Log.i("Gadget", "classic setup: $value") })
+        pairing = server
+        android.util.Log.i("Gadget", "classic link started=" + server.start() + " as " + identity.bleName)
+    }
+
+    private fun startGadgetLink(fresh: Boolean = false) {
+        if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
+        pairingWindow?.cancel(); pairing?.close(); pairing = null; stopPhoneLink()
+        var prompt: android.app.AlertDialog? = null
+        // fresh: a diagnostic. The r1 poses as a gadget Muse has never seen and stores nothing the phone sends, so the
+        // real pairing is untouched. It only shows whether a phone gets as far as handing over a token.
+        val identity = if (!fresh) store.identity else DeviceIdentity(ByteArray(6).also(java.security.SecureRandom()::nextBytes)
+            .also { it[0] = ((it[0].toInt() or 2) and 0xfe).toByte() }.joinToString(":") { "%02x".format(it.toInt() and 255) })
+        val server = PairingServer(this, identity, store::sdkToken, { credentials ->
+            if (fresh) { android.util.Log.i("Gadget", "fresh test: the phone handed over a token pair (not stored)"); false }
+            else try { store.save(credentials); runOnUiThread { repairPairingRequested = false; disconnect(); connect() }; true } catch (_: Exception) { false }
+        }, { value -> android.util.Log.i("Gadget", "setup: $value"); runOnUiThread {
+            stayAwake()
+            if (value == "confirm_required") {
+                prompt?.dismiss()
+                prompt = MuseAlertDialogBuilder(this).setTitle("Pair with Muse").setMessage("Your phone is asking to set up this r1.")
+                    .setPositiveButton("Confirm") { _, _ -> phoneLink?.press() }.setNegativeButton("Cancel") { _, _ -> phoneLink?.dismiss() }
+                    .setCancelable(false).show()
+            } else if (value == "auth_ok" || value.startsWith("error") || value.endsWith("failed")) prompt?.dismiss()
+        } }, if (fresh) ({ null }) else store::gadgetKey, if (fresh) ({ _ -> }) else store::saveGadgetKey, { getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) }, if (fresh) ({ null }) else store::credentials)
+        val session = server.gadget!!
+        gadgetAudio?.close(); gadgetTicker?.cancel()
+        val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); if (on) gadgetTurnAt = android.os.SystemClock.elapsedRealtime() } }
+        gadgetAudio = audio
+        session.listener = object : dev.cameronpak.muser1.gadget.GadgetSession.Listener {
+            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings() }; scope.launch { delay(1500); server.bond() }
+                // The phone link is up: clear a Wi-Fi failure notice, since talking works again.
+                runOnUiThread { if (!connected) { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } } }
+            override fun ready() { android.util.Log.i("Gadget", "phone session ready"); runOnUiThread { screen.refreshSettings() } }
+            override fun ended() { android.util.Log.i("Gadget", "phone session ended"); runOnUiThread { gadgetTalking = false; screen.refreshSettings(); if (!connected) updateStatus(if (reconnectAttempt < 3) "CONNECTING" else "CONNECTION FAILED") } }
+            override fun assistantState(state: Int) { android.util.Log.i("Gadget", "assistant state $state"); runOnUiThread { stayAwake()
+                // The same screen states a Wi-Fi turn uses, so the avatar thinks and rests the same way.
+                when (state) { 2 -> { screen.setWorking(true); updateStatus("SENDING VOICE NOTE") }
+                    3 -> { screen.setWorking(false); updateStatus("READY") }
+                    else -> { screen.setWorking(false); updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle()
+                        if (state == 5) screen.flashPill("The phone could not reach Muse", 4000) } } } }
+            override fun capture(on: Boolean) { android.util.Log.i("Gadget", "microphone $on"); audio.capture(on) }
+            override fun playStart(frameBytes: Int) { audio.playStart(frameBytes) }
+            override fun playData(frames: ByteArray) { audio.playData(frames) }
+            override fun playStop(keep: Boolean) { android.util.Log.i("Gadget", "reply stop keep=$keep"); audio.playStop(keep) }
+            override fun playQueued() = audio.queued()
+        }
+        gadgetTicker = scope.launch { while (true) { delay(250); session.tick() } }
+        val started = server.start()
+        android.util.Log.i("Gadget", "link started=$started")
+        if (started) phoneLink = server else { gadgetTicker?.cancel(); audio.close(); gadgetAudio = null }
     }
 
     private var reconnectJob:Job?=null
@@ -1740,7 +1851,8 @@ class MainActivity : MuseActivity() {
     private val inCall get() = callJob?.isActive == true
     private var callEndedAt = 0L
     /** A call is under way or ended moments ago: its last words may still be arriving as messages. */
-    private val callVoice get() = inCall || (callEndedAt != 0L && android.os.SystemClock.elapsedRealtime() - callEndedAt < 15_000)
+    private val callVoice get() = inCall || (callEndedAt != 0L && android.os.SystemClock.elapsedRealtime() - callEndedAt < 15_000) ||
+        (gadgetTurnAt != 0L && android.os.SystemClock.elapsedRealtime() - gadgetTurnAt < 45_000)   // the phone link speaks its own reply
     private fun startCall() {
         val link = connection
         when {
@@ -2029,7 +2141,7 @@ class MainActivity : MuseActivity() {
                         updateStatus("MUSE IS ASLEEP")
                         if (!hasConversation) screen.showNotice("Your Muse is asleep.\n\nOpen Muse on your phone to wake it. This r1 keeps trying and connects by itself.")
                     } else if (reconnectAttempt < 3) updateStatus("CONNECTING")
-                    else { updateStatus("CONNECTION FAILED"); screen.showNotice("Couldn't connect to Muse.\n\nStill trying. Hold the empty background to check Wi-Fi.") }
+                    else { updateStatus("CONNECTION FAILED"); if (!gadgetReady) screen.showNotice("Couldn't connect to Muse.\n\nStill trying. Hold the empty background to check Wi-Fi.") }
                     scheduleReconnect()
                 }
             }
@@ -2078,6 +2190,12 @@ class MainActivity : MuseActivity() {
 
     internal fun beginSideButtonRecording(): Boolean {
         if (inCall) return false          // the call has the microphone
+        // Wi-Fi to Muse comes first: it carries cards, pictures and text. The phone link takes over when it is down.
+        if (gadgetReady && !connected && !recording) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false
+            stopReplySpeech(); gadgetTalking = true; gadgetTurnAt = android.os.SystemClock.elapsedRealtime()
+            android.util.Log.i("Gadget", "talk down"); stayAwake(); phoneLink?.gadget?.talkDown(); updateStatus("LISTENING"); return true
+        }
         if (deskClock?.isShowing == true) { closeDeskClock(); return false }
         if (clockDialog?.isShowing == true) return false
         if (hasPlayback) { stopContinuous(false); stopReplySpeech() }
@@ -2093,7 +2211,10 @@ class MainActivity : MuseActivity() {
         return false
     }
 
-    internal fun finishSideButtonRecording(send: Boolean) { finishRecording(send) }
+    internal fun finishSideButtonRecording(send: Boolean) {
+        if (gadgetTalking) { gadgetTalking = false; android.util.Log.i("Gadget", "talk up"); phoneLink?.gadget?.talkUp(); updateStatus("SENDING VOICE NOTE"); return }
+        finishRecording(send)
+    }
 
     internal fun adjustMediaVolume(steps: Int) {
         val audio = getSystemService(AudioManager::class.java)
@@ -2408,11 +2529,12 @@ class MainActivity : MuseActivity() {
         } else if (!leftForCamera) { disconnect(); scope.coroutineContext.cancelChildren() }
         super.onStop()
     }
-    override fun onDestroy() { sleepLock?.takeIf { it.isHeld }?.release(); settingsDialog?.dismiss();clockDialog?.dismiss();speech.close(); scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { stopPhoneLink(); sleepLock?.takeIf { it.isHeld }?.release(); settingsDialog?.dismiss();clockDialog?.dismiss();speech.close(); scope.cancel(); super.onDestroy() }
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, permissions, results)
         clockPanel?.permissionResult(code,results)
         if (code == 2 && results.all { it == PackageManager.PERMISSION_GRANTED }) startPairing()
+        if (code == 3 && results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) togglePhoneLink()
     }
 
     companion object {

@@ -101,7 +101,11 @@ class CredentialStore(private val context: Context) {
             j.getString("api_url_v2"), j.getString("noise_host"))
     }
     /** Forget the pairing. The SDK token stays, so the owner can pair again from the phone. */
-    @Synchronized fun forgetDevice() { write(read().apply { remove("device") }) }
+    @Synchronized fun forgetDevice() { write(read().apply { remove("device"); remove("gadget_key") }) }
+    /** The Bluetooth gadget link's proof key, made at setup from the token the phone handed over. Never logged. */
+    @Synchronized fun gadgetKey(): ByteArray? = read().optString("gadget_key").takeIf { it.length == 64 }
+        ?.chunked(2)?.map { it.toInt(16).toByte() }?.toByteArray()
+    @Synchronized fun saveGadgetKey(value: ByteArray) { write(read().put("gadget_key", value.joinToString("") { "%02x".format(it) })) }
     @Synchronized fun save(value: DeviceCredentials) {
         write(read().put("device", JSONObject().put("device_id", value.deviceId).put("access_token", value.accessToken)
             .put("refresh_token", value.refreshToken).put("api_url_v2", value.apiUrlV2).put("noise_host", value.noiseHost)))

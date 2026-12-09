@@ -14,6 +14,9 @@ One Android app, package `dev.cameronpak.muser1`, plain Kotlin views, no UI fram
 | `transport/VoiceLink.kt` | The second connection a live call runs on, and the call's signalling: voice call and video call. |
 | `transport/CallJoin.kt` | The video call's join message (Thrift Compact). |
 | `transport/CallMedia.kt` | The video call's media: connectivity checks over UDP, SRTP, RTP, H.264 reassembly. |
+| `gadget/GadgetSession.kt` | The phone link's protocol: commands from the Muse phone app over Bluetooth, the ownership proof, the sealed hand-over of the token pair, talk turns and reply audio. No Android types. |
+| `gadget/GadgetAudio.kt` | The phone link's microphone and speaker: 16 kHz LC3. |
+| `pairing/PairingServer.kt` | Also serves the phone link: one Bluetooth server with the setup service and the gadget service, advertised from one address. |
 | `transport/Unhandled.kt` | Counts commands and event types Muse sends that the app does not handle. |
 | `CredentialStore.kt` | Token and pairing secrets, encrypted with an Android Keystore key. |
 | `AvatarSync.kt` | Fetches the account's avatar still, clips and colour; rechecks every few minutes. |
@@ -33,6 +36,14 @@ Protocol notes:
   UDP, encrypted with a key the join message carries. If no route answers, the app falls back to a voice call,
   whose sound travels on the second connection.
 - No intent from outside the app may start a call: a call opens the microphone.
+- The phone link is a second way to Muse, not a second pairing. The phone app runs the turn as the R1, with the
+  R1's own token pair, which it asks for on every connection. The R1 keeps refreshing that pair itself.
+- Android gives the R1 a new Bluetooth address every few minutes, and the phone app remembers a gadget by
+  address. The R1 bonds with the phone after setup so the phone can recognise it under later addresses.
+- This Android build's Bluetooth service crashes if it shows a pairing code for a device whose name it does not
+  know. The R1 asks the phone for its name first and does not bond without it.
+- A server can only end a Bluetooth link it has claimed. After a restart the R1 claims a leftover link and
+  releases it, so the phone connects afresh.
 
 ## Interface
 

@@ -75,6 +75,27 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
 | Turn the R1 upside down | The avatar tumbles and the screen rotates. |
 
+## Phone Link
+
+The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default. It works with the Muse app on Android. Setup from the Muse app on iOS and iPadOS does not complete yet.
+
+Setting up the phone link replaces the R1's pairing. The R1 gets a new token and keeps its own connection to Muse.
+
+1. On the R1, open **Settings > Agent** and select **Phone link**. Allow Bluetooth. The R1 shows the gadget name to look for, `MuseGadget-` followed by six characters.
+2. In the Muse phone app, open **Settings > Devices** and add a gadget. Select the name from step 1.
+3. On the R1, select **Confirm** in the **Pair with Muse** box.
+4. In the phone app, skip the Wi-Fi step. Select replace if the app asks.
+5. A Bluetooth pairing code appears on the phone and on the R1. Select **Pair** on both within 30 seconds. If the code appears twice, accept it twice.
+6. Check **Settings > Agent > Phone link** on the R1. It reads **On. Phone connected**.
+
+| Situation | Behaviour |
+|---|---|
+| R1 connected to Muse over Wi-Fi or mobile data | The side button uses that connection. Reply text, cards and pictures are shown. |
+| R1 offline, phone connected | The side button talks through the phone. The reply is spoken. Nothing is shown on screen. |
+| R1 offline, phone out of range | The side button reports no connection. |
+
+To turn the phone link off, select **Phone link** again. To move it to another phone, add the gadget from that phone: the first phone stops working with the R1.
+
 ## Optional Settings
 
 | Setting | Location | Effect |
@@ -98,6 +119,12 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 - Muse draws the call picture, including the mouth. On a custom avatar the mouth may not match the avatar's design.
 - The call picture has a white backdrop and is shown in a cutout. Its framing was measured on one avatar.
 - A live call ends after 45 seconds of silence or after five minutes.
+- The phone link carries voice turns only: no reply text, cards, pictures, camera questions or live calls.
+- The phone link does not set up from the Muse app on iOS or iPadOS. The app stops after the confirmation on the R1.
+- The phone link was tested with one phone. It needs the Muse phone app running and connected to Muse.
+- One phone holds the phone link at a time. Setting it up from a second phone ends it for the first.
+- Without the Bluetooth pairing in step 5 of [Phone Link](#phone-link), the phone cannot find the R1 again after a disconnect.
+- The R1 lost its pairing twice while the phone link was being built. The cause is believed fixed. If the R1 reports that pairing needs renewal, set the gadget up again from the phone.
 - The release build is debuggable, which the USB token import requires. A person with the unlocked device and an authorised cable can read app data.
 
 ## Troubleshooting

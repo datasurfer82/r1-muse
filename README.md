@@ -4,15 +4,18 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
-## New in 1.2
+## New in 1.3
 
 | Feature | Description |
 |---|---|
-| Live call | Double press the side button to talk with Muse. Its live picture is shown and its mouth moves. Experimental. |
-| Muse can use the device | It can take a photo, read the battery level, show a web picture and clear the screen when asked. |
-| Update notice | The app says when a newer release is out. |
+| Phone link | With no Wi-Fi or mobile data, the R1 reaches Muse through the Muse phone app over Bluetooth. Voice only. Off by default. Experimental. |
 
-1.2.1 fixes an old avatar returning after an avatar change. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
+| Platform | Phone link status |
+|---|---|
+| Muse app on Android | Works. Tested on a Samsung Galaxy Z Fold 8. |
+| Muse app on iOS and iPadOS | Not working yet. |
+
+Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls and device commands. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
 
 ## Features
 
@@ -20,6 +23,7 @@ Not affiliated with Meta or Rabbit.
 |---|---|
 | Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. An avatar with a light backdrop is shown in a cutout with an adjustable shape and size. |
 | Voice | Hold the side button to talk. Replies are spoken in the Muse voice. |
+| Phone Link | Voice turns through the Muse phone app over Bluetooth when the R1 has no connection of its own. Android phones only so far. Experimental. |
 | Live Call | Double press the side button for a spoken conversation with Muse. Muse's live picture of the avatar is shown and its mouth moves. Experimental. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |

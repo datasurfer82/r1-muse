@@ -78,8 +78,23 @@ internal class AvatarVideo(context: Context) : TextureView(context), TextureView
         restart()
     }
 
+    // Releasing a player can block for seconds on this device's video decoder, and it used to run on the main
+    // thread: a held side button then met an unresponsive app. The old player is now released on its own thread,
+    // and the next one starts only once that is done, so two players never hold the surface at once.
+    private val releaser = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var generation = 0
+    private fun detach(old: MediaPlayer) {
+        old.setOnCompletionListener(null); old.setOnPreparedListener(null); old.setOnInfoListener(null); old.setOnErrorListener(null)
+    }
     private fun restart() {
-        release()
+        val old = player; player = null
+        val mine = ++generation
+        if (old != null) detach(old)
+        // Always through the queue, even with nothing to release: an earlier player may still be letting go of the
+        // surface there, and the next one must not start until it has.
+        releaser.execute { try { old?.release() } catch (_: Exception) {}; post { if (mine == generation) begin() } }
+    }
+    private fun begin() {
         val source = oneShot ?: file
         val target = surface
         if (source == null || target == null) { onPlaying(false); return }
@@ -108,8 +123,10 @@ internal class AvatarVideo(context: Context) : TextureView(context), TextureView
     }
 
     private fun release() {
-        player?.let { try { it.release() } catch (_: Exception) {} }
-        player = null
+        val old = player ?: return
+        player = null; generation++
+        detach(old)
+        releaser.execute { try { old.release() } catch (_: Exception) {} }
     }
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {

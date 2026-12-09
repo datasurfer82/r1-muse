@@ -43,6 +43,8 @@ internal class PairingCrypto(
     private var txCounter = 0L
     private var deadline = 0L
     private var consent = false
+    /** "confirm_app", or "confirm_press" for a Bluetooth gadget: the owner confirms on the device itself. */
+    var policy = "confirm_app"
     val confirmed get() = consent && !expired()
 
     fun reset() { rx = null; tx = null; session = ""; rxCounter = 0; txCounter = 0; deadline = 0; consent = false }
@@ -51,7 +53,7 @@ internal class PairingCrypto(
         reset()
         try {
             if (message.opt("version") !is Number || message.getDouble("version") != 5.0 || message.optString("pairing_auth") != "none" ||
-                message.optString("pairing_policy") != "confirm_app") throw PairingException()
+                message.optString("pairing_policy") != policy) throw PairingException()
             val mobilePubText = message.getString("mobile_pub")
             val mobileNonceText = message.getString("mobile_nonce")
             val mobilePub = decode(mobilePubText)
@@ -74,8 +76,8 @@ internal class PairingCrypto(
                 "hatch-link-pairing-v5", "version=5", "initiator_role=mobile", "responder_role=link",
                 "device_id=$deviceId", "node_id=$nodeId", "mac=$mac", "model=hatch_link",
                 "firmware_version=$version", "selected_cipher_suite=p256-hkdf-sha256-aes-gcm-v1",
-                "pairing_auth=none", "pairing_auth_epoch=0", "pairing_policy=confirm_app",
-                "confirm_timeout_seconds=0", "mobile_pub=$mobilePubText", "device_pub=$devicePubText",
+                "pairing_auth=none", "pairing_auth_epoch=0", "pairing_policy=$policy",
+                "confirm_timeout_seconds=${if (policy == "confirm_press") 60 else 0}", "mobile_pub=$mobilePubText", "device_pub=$devicePubText",
                 "mobile_nonce=$mobileNonceText", "device_nonce=$deviceNonceText"
             ).joinToString("\n")
             val hash = sha256(transcript.toByteArray(UTF_8))
@@ -89,7 +91,7 @@ internal class PairingCrypto(
                 .put("device_id", deviceId).put("node_id", nodeId).put("mac", mac)
                 .put("model", "hatch_link").put("firmware_version", version)
                 .put("pairing_auth", "none").put("pairing_auth_epoch", 0)
-                .put("pairing_policy", "confirm_app").put("device_pub", devicePubText)
+                .put("pairing_policy", policy).put("device_pub", devicePubText)
                 .put("device_nonce", deviceNonceText).put("transcript_hash", encode(hash)).put("session_id", session)
         } catch (e: PairingException) { reset(); throw e }
         catch (e: Exception) { reset(); throw PairingException() }
