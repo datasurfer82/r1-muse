@@ -8,6 +8,7 @@
 - Off by default. Turn it on at **Settings > Agent > Phone link**, then add the R1 as a gadget in the Muse phone app and confirm on the R1.
 - Wi-Fi comes first. The phone link is used only while the R1's own connection to Muse is down.
 - One setup serves both links: the R1 keeps its own connection to Muse and the phone holds the Bluetooth link.
+- Live calls need the R1's own connection. With only the phone link up, a double press says so.
 
 | Platform | Status |
 |---|---|

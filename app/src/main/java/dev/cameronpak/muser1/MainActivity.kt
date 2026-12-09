@@ -585,7 +585,7 @@ class MainActivity : MuseActivity() {
                             .setMessage(rows.ifBlank { "Nothing so far. Commands and events Muse sends that this app does not handle are counted here." })
                             .setNegativeButton("Close", null)
                             .setPositiveButton("Clear") { _, _ -> unhandled.edit().clear().apply(); screen.refreshSettings() }.show() },
-                    SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
+                    SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else if (gadgetReady && !connected) "Needs Wi-Fi. Not available over the phone link" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
                     SettingsRow("Agent", "Phone link", { phoneLinkLabel() }) { togglePhoneLink() },
                     SettingsRow("Agent", "Reconnect to Muse", { if (connected) "Connected" else "Offline" }) { disconnect(); connect() },
                     SettingsRow("Agent", "Refresh avatar", { avatarStatus }) {
@@ -1857,7 +1857,7 @@ class MainActivity : MuseActivity() {
         val link = connection
         when {
             inCall -> return
-            link == null || !connected -> { screen.flashPill("Not connected to Muse"); return }
+            link == null || !connected -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
             recording || sending -> { screen.flashPill("Busy. Try again in a moment"); return }
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { screen.flashPill("The microphone is not allowed"); return }
         }
@@ -1907,7 +1907,7 @@ class MainActivity : MuseActivity() {
         val link = connection
         when {
             inCall -> return
-            link == null || !connected -> { screen.flashPill("Not connected to Muse"); return }
+            link == null || !connected -> { screen.flashPill(if (gadgetReady) "Live calls need Wi-Fi" else "Not connected to Muse", 4000); return }
             recording || sending -> { screen.flashPill("Busy. Try again in a moment"); return }
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { screen.flashPill("The microphone is not allowed"); return }
         }
