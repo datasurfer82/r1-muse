@@ -22,10 +22,17 @@
 - The app no longer stops responding when the avatar changes clips while the video decoder is slow. Old clips are released in the background.
 - The app no longer stops responding while a long reply streams in to a conversation with many pictures. Reply pieces are gathered into one redraw.
 - No "Working" label. Plain work is shown by the avatar's working animation. A named task still shows its pill.
+- An avatar that has no call clips now gets its animations. Before, the sync stopped after the picture and **Refresh avatar** read "Picture only".
+
+### Settings
+
+| Setting | Use |
+|---|---|
+| **Appearance > Avatar size** | How much of the avatar shows: from filling the screen's height, where a wide avatar loses its sides, down to the whole avatar. |
 
 ### Changes Since the First 1.3 Build
 
-1.3 was republished three times on 2026-12-09. Install it again if an earlier 1.3 build is on the device and **Phone link** is on.
+1.3 was republished several times on 2026-12-09. Install it again if an earlier 1.3 build is on the device and **Phone link** is on.
 
 - Turns no longer fail with "The phone could not reach Muse" while the phone shows the R1 as connected. The R1 and the phone each hold a copy of the same token pair, and when one of them renewed it the other was left with a dead copy. The phone can now hand a renewed pair back to the R1, and when the R1 renews the pair it ends the Bluetooth link for a moment so the phone takes the new one.
 - The phone link carried voice only. It now carries the whole session.
