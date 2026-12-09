@@ -12,8 +12,8 @@ Not affiliated with Meta or Rabbit.
 
 | Platform | Phone link status |
 |---|---|
-| Muse app on Android | Works. Tested on a Samsung Galaxy Z Fold 8. |
-| Muse app on iOS and iPadOS | Not working yet. |
+| Muse app on Android | Experimental. Tested on one device, a Samsung Galaxy Z Fold 8. Other Android phones are untested. |
+| Muse app on iOS and iPadOS | Being worked on. Setup does not complete yet. |
 
 Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls and device commands. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
 
@@ -23,7 +23,7 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 |---|---|
 | Avatar | The account's own avatar, animations and theme colour, fetched from Muse. Reacts to touch. Tumbles when the device is turned over. An avatar with a light backdrop is shown in a cutout with an adjustable shape and size. |
 | Voice | Hold the side button to talk. Replies are spoken in the Muse voice. |
-| Phone Link | Voice turns through the Muse phone app over Bluetooth when the R1 has no connection of its own. Android phones only so far. Experimental. |
+| Phone Link | Voice turns through the Muse phone app over Bluetooth when the R1 has no connection of its own. Experimental on Android, tested on one phone. iOS is being worked on. |
 | Live Call | Double press the side button for a spoken conversation with Muse. Muse's live picture of the avatar is shown and its mouth moves. Experimental. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |

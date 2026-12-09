@@ -77,7 +77,7 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 
 ## Phone Link
 
-The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default. It works with the Muse app on Android. Setup from the Muse app on iOS and iPadOS does not complete yet.
+The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default. Android support was tested on one device, a Samsung Galaxy Z Fold 8. iOS and iPadOS support is being worked on: setup from the Muse app there does not complete yet.
 
 Setting up the phone link replaces the R1's pairing. The R1 gets a new token and keeps its own connection to Muse.
 

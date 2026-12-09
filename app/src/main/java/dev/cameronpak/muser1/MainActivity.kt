@@ -1750,7 +1750,8 @@ class MainActivity : MuseActivity() {
     private fun stopPhoneLink() { gadgetTicker?.cancel(); gadgetAudio?.close(); gadgetAudio = null; phoneLink?.close(); phoneLink = null; gadgetTalking = false }
     /** Start the link if the owner switched it on and it is not running: at launch, and when Bluetooth comes back. */
     private fun resumePhoneLink() {
-        if (!phoneLinkOn || phoneLink != null || store.sdkToken() == null) return
+        // Not while another setup holds the Bluetooth server: one at a time.
+        if (!phoneLinkOn || phoneLink != null || pairing != null || store.sdkToken() == null) return
         if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE) != PackageManager.PERMISSION_GRANTED) return
         if (!getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) return

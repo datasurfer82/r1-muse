@@ -12,12 +12,14 @@
 
 | Platform | Status |
 |---|---|
-| Muse app on Android | Works. Tested on a Samsung Galaxy Z Fold 8 with Muse 19.0.0. |
-| Muse app on iOS and iPadOS | Not working. Setup stops after the confirmation on the R1. Tested on an iPad with Muse 19.1.0. |
+| Muse app on Android | Experimental. Tested on one device, a Samsung Galaxy Z Fold 8 with Muse 19.0.0. |
+| Muse app on iOS and iPadOS | Being worked on. Setup does not complete yet: it stops after the confirmation on the R1. Tested on an iPad with Muse 19.1.0. |
 
 ### Fixes
 
 - The app no longer stops responding when the avatar changes clips while the video decoder is slow. Old clips are released in the background.
+
+The first 1.3 build, published for about an hour on 2026-12-09, advertised once a second, and a phone could take minutes to find the R1 again. This build advertises ten times a second. Install it again if the earlier one is on the device.
 
 Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. Voice only: no reply text, cards, pictures or live calls over the phone link.
 

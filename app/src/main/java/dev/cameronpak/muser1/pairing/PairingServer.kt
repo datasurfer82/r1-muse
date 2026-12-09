@@ -262,7 +262,7 @@ class PairingServer(
             // that looks for either finds the same device (muse-gadget-sdk, protocols/README.md, Gadget setup v2).
             rotation?.cancel()
             rotation = scope.launch { var setup = false
-                while (true) { delay(1200); setup = !setup; try { set.setAdvertisingData(advertisement(setup)) } catch (_: Exception) { break } } }
+                while (true) { delay(1500); setup = !setup; try { set.setAdvertisingData(advertisement(setup)) } catch (_: Exception) { break } } }
         }
     }
     private fun advertisement(setup: Boolean): AdvertiseData =
@@ -277,7 +277,9 @@ class PairingServer(
         activeSet?.let { set -> try { set.enableAdvertising(true, 0, 0); android.util.Log.i("Gadget", "bluetooth: advertising again"); return } catch (_: Exception) { activeSet = null } }
         rotation?.cancel()
         val parameters = android.bluetooth.le.AdvertisingSetParameters.Builder().setLegacyMode(true).setConnectable(true).setScannable(true)
-            .setInterval(android.bluetooth.le.AdvertisingSetParameters.INTERVAL_HIGH)
+            // INTERVAL_LOW is the short interval (100 ms). INTERVAL_HIGH is one advertisement a second: with two
+            // advertisements taking turns, a phone scanning in the background could go minutes without seeing this r1.
+            .setInterval(android.bluetooth.le.AdvertisingSetParameters.INTERVAL_LOW)
             .setTxPowerLevel(android.bluetooth.le.AdvertisingSetParameters.TX_POWER_MEDIUM).build()
         try { advertiser?.startAdvertisingSet(parameters, advertisement(false), AdvertiseData.Builder().setIncludeDeviceName(true).build(), null, null, setCallback) }
         catch (e: Exception) { android.util.Log.i("Gadget", "bluetooth: advertising failed " + e.javaClass.simpleName) }
