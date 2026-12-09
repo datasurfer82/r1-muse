@@ -94,7 +94,7 @@ internal object AvatarSync {
             val variants = avatar.optJSONObject("video_variants")
             Log.i(TAG, "avatar: keys=" + avatar.keys().asSequence().toList() + " variants=" + (variants?.keys()?.asSequence()?.toList() ?: "none") +
                 " sample=" + (variants?.keys()?.asSequence()?.firstOrNull()?.let { variants.opt(it).toString().take(160).replace(Regex("[0-9a-f]{16,}"), "…") } ?: ""))
-            Log.i(TAG, "avatar: call_idle_videos=" + avatar.opt("call_idle_videos").toString().take(500).replace(Regex("[0-9a-f]{16,}"), "…"))
+            Log.i(TAG, "avatar: call_idle_videos=" + (avatar.opt("call_idle_videos")?.toString() ?: "none").take(500).replace(Regex("[0-9a-f]{16,}"), "…"))
             for (name in CLIPS) {
                 val target = File(dir(context), "$name.mp4")
                 val path = url(variants?.optJSONObject(name))
