@@ -268,8 +268,9 @@ internal class GadgetSession(
         control(byteArrayOf(CHANGE_DATA_TYPE.toByte(), captureCodec.toByte()) + u16(captureRate) + byteArrayOf(1) + u16(frameBytes()) + u16(10000))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), START_MIC.toByte(), STOP_MIC.toByte(), REQUEST_STATUS.toByte(), STREAM_AUDIO.toByte(),
             DEVICE_ACTION.toByte(), TOKEN_PROOF.toByte(), GET_SETTINGS.toByte(), SET_SETTINGS.toByte(), ASSISTANT_STATE.toByte(), SESSION.toByte()))
-        // Sealed, and credentials only: this r1 keeps its own link to Muse and refreshes its own token.
-        control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SESSION.toByte(), 5))
+        // Sealed (1), credentials only (4): this r1 keeps its own link to Muse. Client refreshes (2): the phone may
+        // swap the token pair for a new one, and must write the new pair back, or this r1's copy would be dead.
+        control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SESSION.toByte(), 7))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), START_MIC.toByte(), LC3.toByte()))
         control(byteArrayOf(SUPPORTED_FEATURES.toByte(), SUB_FEATURE.toByte(), SET_SETTINGS.toByte(),
             SPEC_VERSION.toByte(), PUSH_TO_TALK.toByte(), AUDIO_CODEC.toByte(), SPEAKER_VOLUME.toByte(), CLIENT_APP.toByte()))

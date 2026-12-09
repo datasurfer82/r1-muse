@@ -39,11 +39,14 @@ class PairingServer(
     private val battery: () -> Int = { 100 },
     /** The current token pair, for the sealed hand-over to the owner's phone. */
     private val currentCredentials: () -> DeviceCredentials? = { null },
+    /** The phone swapped the token pair for a new one and handed it back. True once it is stored. */
+    private val saveTokens: (access: String, refresh: String) -> Boolean = { _, _ -> false },
 ) : AutoCloseable {
     internal val gadget: GadgetSession? = gadgetKey?.let { key -> GadgetSession(key, battery, { control, bytes ->
         (if (control) controlChar else dataChar)?.let { synchronized(this) { if (peer != null) { outgoing.add(it to bytes); notifyNext() } } }
     }, { if (dev.cameronpak.muser1.BuildConfig.DEBUG) android.util.Log.i("Gadget", it) },
         credentials = { currentCredentials()?.let { Triple(identity.nodeId, it.accessToken, it.refreshToken) } },
+        saveTokens = { access, refresh -> saveTokens(access, refresh) },
         room = { mtu - 3 }) }
     private var controlChar: BluetoothGattCharacteristic? = null
     private var dataChar: BluetoothGattCharacteristic? = null
@@ -283,6 +286,17 @@ class PairingServer(
             .setTxPowerLevel(android.bluetooth.le.AdvertisingSetParameters.TX_POWER_MEDIUM).build()
         try { advertiser?.startAdvertisingSet(parameters, advertisement(false), AdvertiseData.Builder().setIncludeDeviceName(true).build(), null, null, setCallback) }
         catch (e: Exception) { android.util.Log.i("Gadget", "bluetooth: advertising failed " + e.javaClass.simpleName) }
+    }
+
+    /**
+     * This r1 swapped its token pair itself, so the copy the phone took at the start of this connection is stale.
+     * End the link: the phone connects again and asks for the pair afresh.
+     */
+    @Synchronized fun dropPhone() {
+        val device = peer ?: return
+        android.util.Log.i("Gadget", "bluetooth: ending the link so the phone takes the new token pair")
+        try { server?.connect(device, false) } catch (_: Exception) {}
+        scope.launch { delay(500); try { server?.cancelConnection(device) } catch (_: Exception) {} }
     }
 
     /** The owner's confirmation on the r1 itself. It counts only after the phone has been told to wait for it. */

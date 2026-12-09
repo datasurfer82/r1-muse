@@ -1790,7 +1790,12 @@ class MainActivity : MuseActivity() {
                     .setPositiveButton("Confirm") { _, _ -> phoneLink?.press() }.setNegativeButton("Cancel") { _, _ -> phoneLink?.dismiss() }
                     .setCancelable(false).show()
             } else if (value == "auth_ok" || value.startsWith("error") || value.endsWith("failed")) prompt?.dismiss()
-        } }, if (fresh) ({ null }) else store::gadgetKey, if (fresh) ({ _ -> }) else store::saveGadgetKey, { getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) }, if (fresh) ({ null }) else store::credentials)
+        } }, if (fresh) ({ null }) else store::gadgetKey, if (fresh) ({ _ -> }) else store::saveGadgetKey, { getSystemService(android.os.BatteryManager::class.java).getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) }, if (fresh) ({ null }) else store::credentials,
+            saveTokens = { access, refresh -> if (fresh) false else try {
+                val old = store.credentials()
+                if (old == null) false else { store.save(DeviceCredentials(old.deviceId, access, refresh, old.apiUrlV2, old.noiseHost))
+                    connection?.adopt(access, refresh); android.util.Log.i("Gadget", "token pair updated by the phone"); true }
+            } catch (_: Exception) { false } })
         val session = server.gadget!!
         gadgetAudio?.close(); gadgetTicker?.cancel()
         val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); if (on) gadgetTurnAt = android.os.SystemClock.elapsedRealtime() } }
@@ -2065,7 +2070,7 @@ class MainActivity : MuseActivity() {
         if (connection != null || repairPairingRequested) return
         val credentials = store.credentials() ?: return
         lateinit var current: MuseConnection
-        current = MuseConnection(credentials, store.sdkToken(), store::save,
+        current = MuseConnection(credentials, store.sdkToken(), { fresh -> store.save(fresh); phoneLink?.dropPhone() },
             { value -> runOnUiThread {
                 if (connection !== current) return@runOnUiThread
                 // Local change: while the Muse machine is asleep, keep that message steady between retries.
@@ -2367,6 +2372,9 @@ class MainActivity : MuseActivity() {
     }
 
     private fun sendPendingPhoto() {
+        // A photo travels on the r1's own connection, never the phone link. Say so, instead of doing nothing.
+        if (!connected && PhotoQuestion.pending != null && foreground === this)
+            screen.flashPill(if (gadgetReady) "Photos need Wi-Fi. It sends when Wi-Fi is back" else "Not connected. It sends when connected", 5000)
         if (!connected || !historyLoaded || sending || recording || foreground !== this) return
         val request = PhotoQuestion.pending ?: return
         val current = connection ?: return

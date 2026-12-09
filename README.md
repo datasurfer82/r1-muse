@@ -15,7 +15,7 @@ Not affiliated with Meta or Rabbit.
 | Muse app on Android | Experimental. Tested on one device, a Samsung Galaxy Z Fold 8. Other Android phones are untested. |
 | Muse app on iOS and iPadOS | Being worked on. Setup does not complete yet. |
 
-Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls and device commands. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
+1.3.1 fixes phone link turns failing while the phone shows the R1 as connected. Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls and device commands. Full list in the [Release Log](CHANGELOG.md). To update, see [Updating](#updating).
 
 ## Features
 

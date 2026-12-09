@@ -1,5 +1,14 @@
 # Release Log
 
+## 1.3.1 (2026-12-09)
+
+Phone link fixes. Install this if **Phone link** is on.
+
+- Turns no longer fail with "The phone could not reach Muse" while the phone shows the R1 as connected. The R1 and the phone each hold a copy of the same token pair, and when one of them renewed it the other was left with a dead copy. The phone can now hand a renewed pair back to the R1, and when the R1 renews the pair it ends the Bluetooth link for a moment so the phone takes the new one.
+- Sending a photo with only the phone link up says that photos need Wi-Fi. The photo is kept and sent when the R1 is back online, while the app stays open.
+
+Tested: turns over the phone link, then the R1's own connection, on one R1 with a Samsung Galaxy Z Fold 8. The hand-back of a renewed pair was not observed directly.
+
 ## 1.3 (2026-12-09)
 
 ### Phone Link (Experimental)

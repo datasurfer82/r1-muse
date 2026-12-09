@@ -226,6 +226,9 @@ class MuseConnection(
     }
     @Volatile var pairingRejected = false
         private set
+    /** The owner's phone swapped the token pair over the phone link. Use the new pair from here on. */
+    fun adopt(access: String, refresh: String) { synchronized(lock) {
+        credentials = DeviceCredentials(credentials.deviceId, access, refresh, credentials.apiUrlV2, credentials.noiseHost) } }
     private val ids = AtomicLong(1)
     private val lock = Any()
     private val streams = mutableMapOf<Long, Stream>()
