@@ -34,7 +34,7 @@
 
 The hand-back of a renewed token pair was not observed directly: turns failed before the change and completed after it.
 
-Not tested: the phone link on any phone other than the one above, on a second R1, or over several days. The avatar does not refresh over the phone link, and live calls do not run over it.
+Not tested: the phone link on any phone other than the one above, or on a second R1. The avatar does not refresh over the phone link, and live calls do not run over it.
 
 ## 1.2.1 (2026-12-07)
 
