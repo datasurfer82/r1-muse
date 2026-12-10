@@ -4,6 +4,12 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
+## New in 1.3.5
+
+| Feature | Description |
+|---|---|
+| Phone link on iPhone | Experimental. Contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). The R1 needs a fixed Bluetooth address: see [Persistent Public BLE Address](docs/ble-public-address.md). |
+
 ## New in 1.3
 
 | Feature | Description |
