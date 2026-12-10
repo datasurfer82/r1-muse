@@ -77,15 +77,17 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 
 ## Phone Link
 
-The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default. Android support was tested on one device, a Samsung Galaxy Z Fold 8. iOS and iPadOS support is being worked on: setup from the Muse app there does not complete yet.
+The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth when the R1 has no Wi-Fi or mobile data. It is experimental and off by default.
+
+For both **iOS/iPadOS** and **Android** with zero OS Bluetooth pairing prompts, enable a static public BLE address on the R1 first (see [Persistent Public BLE Address](ble-public-address.md)). When `bluetooth.core.gap.le.privacy.enabled=false` is active, the R1 advertises a non-rotating public BLE address like official ESP32/Zephyr Muse Gadgets and skips OS bonding automatically. For an unpatched Android phone only, you can instead turn on the off-by-default **Settings > Agent > Android RPA bonding** toggle (this breaks iOS reconnects).
 
 Setting up the phone link replaces the R1's pairing. The R1 gets a new token and keeps its own connection to Muse.
 
 1. On the R1, open **Settings > Agent** and select **Phone link**. Allow Bluetooth. The R1 shows the gadget name to look for, `MuseGadget-` followed by six characters.
 2. In the Muse phone app, open **Settings > Devices** and add a gadget. Select the name from step 1.
 3. On the R1, select **Confirm** in the **Pair with Muse** box.
-4. In the phone app, skip the Wi-Fi step. Select replace if the app asks.
-5. A Bluetooth pairing code appears on the phone and on the R1. Select **Pair** on both within 30 seconds. If the code appears twice, accept it twice.
+4. In the phone app, skip the Wi-Fi step (or choose a network). Select replace if the app asks.
+5. If you kept LE privacy enabled and turned on **Android RPA bonding**, accept the Bluetooth pairing prompt on both devices within 30 seconds. With a static public BLE address, no OS pairing prompt appears.
 6. Check **Settings > Agent > Phone link** on the R1. It reads **On. Phone connected**.
 
 | Situation | Behaviour |
@@ -123,10 +125,9 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - Live calls do not run over the phone link. A double press says that live calls need Wi-Fi.
 - The avatar does not refresh over the phone link. A changed avatar appears when the R1 is next online by itself.
 - A photo question takes several seconds longer over the phone link than on Wi-Fi.
-- The phone link does not set up from the Muse app on iOS or iPadOS. The app stops after the confirmation on the R1.
-- The phone link was tested with one phone. It needs the Muse phone app running and connected to Muse.
+- The phone link needs the Muse phone app running and connected to Muse.
 - One phone holds the phone link at a time. Setting it up from a second phone ends it for the first.
-- Without the Bluetooth pairing in step 5 of [Phone Link](#phone-link), the phone cannot find the R1 again after a disconnect.
+- On an unpatched Android 14 GSI without [Persistent Public BLE Address](ble-public-address.md) (`bluetooth.core.gap.le.privacy.enabled=false`) or the opt-in **Android RPA bonding** toggle, the phone cannot find the R1 again after an address rotation.
 - The R1 and the phone share one token pair. In the first 1.3 builds a renewal on one side could leave the other with a dead copy: turns failed, or the R1 reported that pairing needs renewal. The current 1.3 keeps the two in step. If either still happens, set the gadget up again from the phone.
 - The release build is debuggable, which the USB token import requires. A person with the unlocked device and an authorised cable can read app data.
 

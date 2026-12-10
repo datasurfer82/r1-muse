@@ -30,6 +30,7 @@ internal class PairingCrypto(
     private val nodeId: String,
     private val mac: String,
     private val version: String = "1.0.0",
+    private val requirePress: Boolean = false,
     private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val keyPair: () -> KeyPair = {
         KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
@@ -43,11 +44,13 @@ internal class PairingCrypto(
     private var txCounter = 0L
     private var deadline = 0L
     private var consent = false
+    private var awaitingPress = false
     /** "confirm_app", or "confirm_press" for a Bluetooth gadget: the owner confirms on the device itself. */
-    var policy = "confirm_app"
+    val policy = if (requirePress) "confirm_press" else "confirm_app"
+    private val pressTimeoutSeconds = if (requirePress) 60 else 0
     val confirmed get() = consent && !expired()
 
-    fun reset() { rx = null; tx = null; session = ""; rxCounter = 0; txCounter = 0; deadline = 0; consent = false }
+    fun reset() { rx = null; tx = null; session = ""; rxCounter = 0; txCounter = 0; deadline = 0; consent = false; awaitingPress = false }
 
     fun hello(message: JSONObject): JSONObject {
         reset()
@@ -77,7 +80,7 @@ internal class PairingCrypto(
                 "device_id=$deviceId", "node_id=$nodeId", "mac=$mac", "model=hatch_link",
                 "firmware_version=$version", "selected_cipher_suite=p256-hkdf-sha256-aes-gcm-v1",
                 "pairing_auth=none", "pairing_auth_epoch=0", "pairing_policy=$policy",
-                "confirm_timeout_seconds=${if (policy == "confirm_press") 60 else 0}", "mobile_pub=$mobilePubText", "device_pub=$devicePubText",
+                "confirm_timeout_seconds=$pressTimeoutSeconds", "mobile_pub=$mobilePubText", "device_pub=$devicePubText",
                 "mobile_nonce=$mobileNonceText", "device_nonce=$deviceNonceText"
             ).joinToString("\n")
             val hash = sha256(transcript.toByteArray(UTF_8))
@@ -113,8 +116,22 @@ internal class PairingCrypto(
     fun confirm(command: JSONObject): Boolean {
         val valid = !expired() && rxCounter == 1L && command.length() == 1 &&
             command.optString("action") == "pairing_client_finished"
-        if (!valid) reset() else { consent = true; deadline = now() + 120_000 }
+        if (!valid) {
+            reset()
+        } else {
+            awaitingPress = requirePress
+            consent = !requirePress
+            deadline = now() + if (requirePress) pressTimeoutSeconds * 1000L else 120_000L
+        }
         return valid
+    }
+
+    fun confirmPress(): Boolean {
+        if (!awaitingPress || expired()) return false
+        awaitingPress = false
+        consent = true
+        deadline = now() + 120_000
+        return true
     }
 
     fun encrypt(value: JSONObject): JSONObject? {
@@ -145,6 +162,9 @@ internal class PairingCrypto(
         }
         private fun sha256(value: ByteArray) = MessageDigest.getInstance("SHA-256").digest(value)
         private fun hmac(key: ByteArray, value: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").run { init(SecretKeySpec(key, "HmacSHA256")); doFinal(value) }
+        // protocols/mgcommands.h, Token proof.
+        fun tokenProofKey(accessToken: String, nodeId: String): ByteArray =
+            hkdf(accessToken.toByteArray(UTF_8), "mg token proof v1".toByteArray(UTF_8), nodeId.toByteArray(UTF_8), 32)
         private fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int) = expand(hmac(salt, ikm), info, length)
         private fun expand(key: ByteArray, info: ByteArray, length: Int): ByteArray {
             var output = ByteArray(0); var previous = ByteArray(0); var i = 1

@@ -41,13 +41,15 @@ class PairingServer(
     private val currentCredentials: () -> DeviceCredentials? = { null },
     /** The phone swapped the token pair for a new one and handed it back. True once it is stored. */
     private val saveTokens: (access: String, refresh: String) -> Boolean = { _, _ -> false },
+    /** Optional atomic commit for gadget credentials + proof key + tokenOnly flag. */
+    private val saveGadget: ((DeviceCredentials, ByteArray, Boolean) -> Boolean)? = null,
 ) : AutoCloseable {
     internal val gadget: GadgetSession? = gadgetKey?.let { key -> GadgetSession(key, battery, { control, bytes ->
         (if (control) controlChar else dataChar)?.let { synchronized(this) { if (peer != null) { outgoing.add(it to bytes); notifyNext() } } }
     }, { if (dev.cameronpak.muser1.BuildConfig.DEBUG) android.util.Log.i("Gadget", it) },
         credentials = { currentCredentials()?.let { Triple(identity.nodeId, it.accessToken, it.refreshToken) } },
         saveTokens = { access, refresh -> saveTokens(access, refresh) },
-        room = { mtu - 3 }) }
+        room = { (mtu - 3).coerceAtMost(512) }) }
     private var controlChar: BluetoothGattCharacteristic? = null
     private var dataChar: BluetoothGattCharacteristic? = null
     private val pendingServices = ArrayDeque<BluetoothGattService>()
@@ -55,25 +57,28 @@ class PairingServer(
     /** What a read of the setup TX characteristic returns: the last plaintext status, or that the last one was encrypted. */
     @Volatile private var lastStatus = ""
     private var ticker: Job? = null
-    private var startedAt = 0L
-    private val stale = java.util.Collections.synchronizedSet(HashSet<String>())
-    private var armed = false
-    private var pressed = false
+    private var pressQueued = false
+    private var pressArmed = false
+    private var authOkPending = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val assembler = BleFraming.Assembler()
-    private val crypto = PairingCrypto(identity.deviceId, identity.nodeId, identity.mac)
+    private val crypto = PairingCrypto(identity.deviceId, identity.nodeId, identity.mac, requirePress = gadgetKey != null)
     private val outgoing = ConcurrentLinkedQueue<Pair<BluetoothGattCharacteristic, ByteArray>>()
     private var manager: BluetoothManager? = null
     private var server: BluetoothGattServer? = null
     private var advertiser: android.bluetooth.le.BluetoothLeAdvertiser? = null
     private var tx: BluetoothGattCharacteristic? = null
     private var peer: BluetoothDevice? = null
-    private var mtu = 23
+    private val connectedMtu = mutableMapOf<BluetoothDevice, Int>()
+    @Volatile private var mtu = 23
     private var notifying = false
     private var closeAfterDrain = false
     private var generation = 0L
     private var provisioning = false
     private var subscribed = false
+    private var controlSubscribed = false
+    private var dataSubscribed = false
+    private var nusSubscribed = false
     private val namePreferences = context.getSharedPreferences("pairing-bluetooth", Context.MODE_PRIVATE)
     @Volatile private var running = false
 
@@ -92,7 +97,12 @@ class PairingServer(
                 onStatus("Bluetooth LE peripheral mode is unavailable")
                 false
             } else {
-                startedAt = android.os.SystemClock.elapsedRealtime()
+                val existing = try {
+                    manager!!.getConnectedDevices(BluetoothProfile.GATT)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                existing.forEach { connectedMtu.putIfAbsent(it, 23) }
                 server = manager!!.openGattServer(context, callback) ?: return false
                 val service = BluetoothGattService(SERVICE_UUID, BluetoothGattService.SERVICE_TYPE_PRIMARY)
                 val rx = BluetoothGattCharacteristic(RX_UUID,
@@ -115,9 +125,8 @@ class PairingServer(
                 ticker?.cancel()
                 ticker = scope.launch { while (true) { delay(250); try { gadget?.tick() } catch (_: Exception) {} } }
                 pendingServices.clear()
-                if (gadget != null) { crypto.policy = "confirm_press"; pendingServices += gadgetServices() }
+                if (gadget != null) pendingServices += gadgetServices()
                 if (!server!!.addService(service)) { close(); return false }
-                // A link left over from before this start has lost its subscriptions. Drop it so the phone connects afresh.
                 onStatus("Opening pairing")
                 true
             }
@@ -125,25 +134,29 @@ class PairingServer(
           catch (_: Exception) { close(); onStatus("Bluetooth setup failed"); false }
     }
 
-    @Synchronized override fun close() {
-        running = false
-        generation++
-        provisioning = false
-        scope.coroutineContext.cancelChildren()
-        rotation?.cancel()
-        try { advertiser?.stopAdvertising(advertiseCallback) } catch (_: Exception) {}
-        try { advertiser?.stopAdvertisingSet(setCallback) } catch (_: Exception) {}
-        activeSet = null
-        try { server?.close() } catch (_: Exception) {}
-        try {
-            val previous = namePreferences.getString("previous", null)
-            if (previous != null) {
-                if (manager?.adapter?.name == advertisedName) manager?.adapter?.setName(previous)
-                namePreferences.edit().remove("previous").commit()
-            }
-        } catch (_: Exception) {}
-        advertiser = null; server = null; peer = null; tx = null
-        outgoing.clear(); notifying = false; closeAfterDrain = false; assembler.reset(); crypto.reset()
+    override fun close() {
+        synchronized(this) {
+            running = false
+            generation++
+            provisioning = false
+            scope.coroutineContext.cancelChildren()
+            rotation?.cancel()
+            try { advertiser?.stopAdvertising(advertiseCallback) } catch (_: Exception) {}
+            try { advertiser?.stopAdvertisingSet(setCallback) } catch (_: Exception) {}
+            activeSet = null
+            try { server?.close() } catch (_: Exception) {}
+            try {
+                val previous = namePreferences.getString("previous", null)
+                if (previous != null) {
+                    if (manager?.adapter?.name == advertisedName) manager?.adapter?.setName(previous)
+                    namePreferences.edit().remove("previous").commit()
+                }
+            } catch (_: Exception) {}
+            advertiser = null; server = null; tx = null
+            connectedMtu.clear()
+            clearSessionLocked()
+        }
+        gadget?.reset()
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {
@@ -162,87 +175,197 @@ class PairingServer(
                     if (gadget != null) { advertiseGadget(); return@launch }
                     val settings = AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                         .setConnectable(true).setTimeout(0).setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM).build()
-                    val data = AdvertiseData.Builder().addServiceUuid(ParcelUuid(if (gadget != null) MG_SERVICE else SERVICE_UUID)).setIncludeDeviceName(false).build()
+                    val data = AdvertiseData.Builder().addServiceUuid(ParcelUuid(SERVICE_UUID)).setIncludeDeviceName(false).build()
                     val scan = AdvertiseData.Builder().setIncludeDeviceName(true).build()
                     advertiser?.startAdvertising(settings, data, scan, advertiseCallback)
                 }
             }
         }
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
+            var resetGadget = false
             synchronized(this@PairingServer) {
+                if (server == null) return
                 android.util.Log.i("Gadget", if (newState == BluetoothProfile.STATE_CONNECTED) "bluetooth: a device connected" else "bluetooth: a device disconnected")
-                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                if (status == BluetoothGatt.GATT_SUCCESS && newState == BluetoothProfile.STATE_CONNECTED) {
+                    connectedMtu.putIfAbsent(device, 23)
                     // In gadget mode the phone is whichever device first talks to these services: Android also reports
                     // speakers and other links here, and they must neither take the place nor be cut off.
-                    if (gadget == null) { if (peer != null && peer != device) server?.cancelConnection(device) else peer = device }
-                    // A link that was already up when this server started has lost its subscriptions, and the phone
-                    // does not know. Drop it so the phone connects afresh.
-                    // Android only lets a server end a link it has claimed first, so claim it, then let it go.
-                    else if (android.os.SystemClock.elapsedRealtime() - startedAt < 3000 && stale.add(device.address)) {
-                        android.util.Log.i("Gadget", "bluetooth: dropping a link left from before")
-                        try { server?.connect(device, false) } catch (_: Exception) {}
-                        scope.launch { delay(500); try { server?.cancelConnection(device) } catch (_: Exception) {} }
+                    if (gadget == null) {
+                        if (peer != null && peer != device) server?.cancelConnection(device) else claimPeer(device)
                     }
-                } else if (device == peer) { clearSession(); if (gadget != null) readvertise() }
+                } else {
+                    connectedMtu.remove(device)
+                    if (device == peer) {
+                        clearSessionLocked()
+                        resetGadget = true
+                        if (gadget != null && running) readvertise()
+                    }
+                }
+            }
+            if (resetGadget) gadget?.reset()
+        }
+        override fun onMtuChanged(device: BluetoothDevice, value: Int) {
+            synchronized(this@PairingServer) {
+                if (server == null) return
+                val size = value.coerceIn(23, 512)
+                connectedMtu[device] = size
+                if (device == peer) mtu = size
             }
         }
-        override fun onMtuChanged(device: BluetoothDevice, value: Int) { if (device == peer || gadget != null) mtu = value.coerceIn(23, 512) }
         override fun onCharacteristicReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, characteristic: BluetoothGattCharacteristic) {
-            val fixed = when (characteristic.uuid) {
-                short(0x2A19) -> byteArrayOf(battery().coerceIn(0, 100).toByte())
-                short(0x2A29) -> "Rabbit".toByteArray()
-                short(0x2A24) -> "r1".toByteArray()
-                short(0x2A26) -> dev.cameronpak.muser1.BuildConfig.VERSION_NAME.toByteArray()
-                short(0x2A28) -> "mg1".toByteArray()
-                else -> null
+            synchronized(this@PairingServer) {
+                if (!running) {
+                    respond(device, requestId, BluetoothGatt.GATT_FAILURE)
+                    return
+                }
+                val fixed = when (characteristic.uuid) {
+                    short(0x2A19) -> byteArrayOf(battery().coerceIn(0, 100).toByte())
+                    short(0x2A29) -> "Rabbit".toByteArray()
+                    short(0x2A24) -> "r1".toByteArray()
+                    short(0x2A26) -> dev.cameronpak.muser1.BuildConfig.VERSION_NAME.toByteArray()
+                    short(0x2A28) -> "mg1".toByteArray()
+                    else -> null
+                }
+                if (fixed != null && gadget != null) {
+                    if (offset > fixed.size) respond(device, requestId, BluetoothGatt.GATT_INVALID_OFFSET)
+                    else server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, fixed.drop(offset).toByteArray())
+                    return
+                }
+                if ((device != peer && !(gadget != null && peer == null)) || characteristic.uuid != TX_UUID || offset != 0) {
+                    respond(device, requestId, BluetoothGatt.GATT_INVALID_OFFSET)
+                } else {
+                    server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, (if (gadget != null) lastStatus else "").toByteArray(UTF_8))
+                }
             }
-            if (fixed != null && gadget != null) { server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, fixed.drop(offset).toByteArray()); return }
-            if ((device != peer && !(gadget != null && peer == null)) || characteristic.uuid != TX_UUID || offset != 0) respond(device, requestId, BluetoothGatt.GATT_INVALID_OFFSET)
-            else server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, (if (gadget != null) lastStatus else "").toByteArray(UTF_8))
         }
         override fun onCharacteristicWriteRequest(device: BluetoothDevice, requestId: Int, characteristic: BluetoothGattCharacteristic,
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray) {
-            if (gadget != null && peer == null) peer = device
-            if (gadget != null && device == peer && !preparedWrite && offset == 0 &&
-                (characteristic.uuid == MG_CONTROL || characteristic.uuid == MG_DATA || characteristic.uuid == NUS_RX)) {
-                if (responseNeeded) respond(device, requestId, BluetoothGatt.GATT_SUCCESS)
-                try { when (characteristic.uuid) { MG_CONTROL -> gadget.onControl(value); MG_DATA -> gadget.onData(value) } }
-                catch (e: Exception) { android.util.Log.i("Gadget", "command failed: " + e.javaClass.simpleName) }
+            var gadgetChannel: UUID? = null
+            var setupPayload: ByteArray? = null
+            synchronized(this@PairingServer) {
+                if (!running) {
+                    if (responseNeeded) respond(device, requestId, BluetoothGatt.GATT_FAILURE)
+                    return
+                }
+                if (gadget != null && peer == null) claimPeer(device)
+                if (gadget != null && device == peer && !preparedWrite && offset == 0 && value.size <= 512 &&
+                    (characteristic.uuid == MG_CONTROL || characteristic.uuid == MG_DATA || characteristic.uuid == NUS_RX)) {
+                    if (responseNeeded) respond(device, requestId, BluetoothGatt.GATT_SUCCESS)
+                    gadgetChannel = when (characteristic.uuid) {
+                        MG_CONTROL -> if (controlSubscribed) MG_CONTROL else null
+                        MG_DATA -> if (dataSubscribed) MG_DATA else null
+                        else -> null
+                    }
+                } else {
+                    val valid = device == peer && characteristic.uuid == RX_UUID && !preparedWrite && offset == 0 && value.size <= 512
+                    if (responseNeeded) respond(device, requestId, if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE)
+                    if (valid && subscribed && !closeAfterDrain) setupPayload = assembler.feed(value)
+                }
+            }
+            if (gadgetChannel != null) {
+                try {
+                    when (gadgetChannel) {
+                        MG_CONTROL -> gadget?.onControl(value)
+                        MG_DATA -> gadget?.onData(value)
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.i("Gadget", "command failed: " + e.javaClass.simpleName)
+                }
                 return
             }
-            val valid = device == peer && characteristic.uuid == RX_UUID && !preparedWrite && offset == 0 && value.size <= 512
-            if (responseNeeded) respond(device, requestId, if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE)
-            synchronized(this@PairingServer) { if (valid && subscribed) assembler.feed(value)?.let(::handle) }
+            setupPayload?.let { bytes -> synchronized(this@PairingServer) { handle(bytes) } }
         }
         override fun onDescriptorWriteRequest(device: BluetoothDevice, requestId: Int, descriptor: BluetoothGattDescriptor,
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray) {
-            val valid = (device == peer || (gadget != null && peer == null)) && descriptor.uuid == CCCD_UUID && !preparedWrite && offset == 0 &&
-                (value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) || value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE))
-            if (gadget != null && peer == null) peer = device
-            val on = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
-            when (descriptor.characteristic.uuid) {
-                MG_CONTROL -> if (valid) gadget?.subscribed(true, on)
-                MG_DATA -> if (valid) gadget?.subscribed(false, on)
-                NUS_TX -> {}
-                else -> if (valid) subscribed = on
+            var gadgetSub: Pair<Boolean, Boolean>? = null
+            synchronized(this@PairingServer) {
+                if (!running) {
+                    if (responseNeeded) respond(device, requestId, BluetoothGatt.GATT_FAILURE)
+                    return
+                }
+                val channel = descriptor.characteristic.uuid
+                val accepted = channel == TX_UUID || (gadget != null &&
+                    (channel == MG_CONTROL || channel == MG_DATA || channel == NUS_TX))
+                val enable = value.contentEquals(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                val disable = value.contentEquals(BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE)
+                val validRequest = descriptor.uuid == CCCD_UUID && accepted && !preparedWrite && offset == 0 && (enable || disable)
+                if (validRequest && enable && gadget != null && peer == null) claimPeer(device)
+                val valid = validRequest && (device == peer || (disable && peer == null))
+                if (valid && device == peer) {
+                    when (channel) {
+                        MG_CONTROL -> {
+                            controlSubscribed = enable
+                            gadgetSub = true to enable
+                        }
+                        MG_DATA -> {
+                            dataSubscribed = enable
+                            gadgetSub = false to enable
+                        }
+                        NUS_TX -> nusSubscribed = enable
+                        else -> subscribed = enable
+                    }
+                }
+                if (responseNeeded) respond(device, requestId, if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE)
             }
-            if (responseNeeded) respond(device, requestId, if (valid) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_FAILURE)
+            gadgetSub?.let { (control, on) -> gadget?.subscribed(control, on) }
+        }
+        override fun onDescriptorReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, descriptor: BluetoothGattDescriptor) {
+            synchronized(this@PairingServer) {
+                if (!running) {
+                    respond(device, requestId, BluetoothGatt.GATT_FAILURE)
+                    return
+                }
+                val channel = descriptor.characteristic.uuid
+                val accepted = channel == TX_UUID || (gadget != null &&
+                    (channel == MG_CONTROL || channel == MG_DATA || channel == NUS_TX))
+                val enabled = device == peer && when (channel) {
+                    TX_UUID -> subscribed
+                    MG_CONTROL -> controlSubscribed
+                    MG_DATA -> dataSubscribed
+                    NUS_TX -> nusSubscribed
+                    else -> false
+                }
+                val allowedPeer = device == peer || (gadget != null && (peer == null || device in connectedMtu))
+                if (accepted && allowedPeer && offset == 0 && descriptor.uuid == CCCD_UUID) {
+                    val value = if (enabled) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        else BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+                    server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, value)
+                } else {
+                    respond(device, requestId, BluetoothGatt.GATT_FAILURE)
+                }
+            }
         }
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
+            var failed = false
             synchronized(this@PairingServer) {
                 if (device != peer) return
                 notifying = false
-                if (status != BluetoothGatt.GATT_SUCCESS) { clearSession(); return }
-                notifyNext()
+                if (status != BluetoothGatt.GATT_SUCCESS) {
+                    notificationFailedLocked(status)
+                    failed = true
+                } else {
+                    notifyNext()
+                }
             }
+            if (failed) gadget?.reset()
         }
+    }
+
+    private fun claimPeer(device: BluetoothDevice) {
+        if (peer != null) return
+        peer = device
+        mtu = connectedMtu[device] ?: 23
+        rotation?.cancel()
+        rotation = null
     }
 
     private fun respond(device: BluetoothDevice, id: Int, status: Int) { server?.sendResponse(device, id, status, 0, null) }
     private fun short(id: Int) = UUID.fromString(String.format("%08x-0000-1000-8000-00805f9b34fb", id))
     private fun gadgetServices(): List<BluetoothGattService> {
-        fun channel(id: UUID) = BluetoothGattCharacteristic(id, BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE or
-            BluetoothGattCharacteristic.PROPERTY_NOTIFY, BluetoothGattCharacteristic.PERMISSION_WRITE).apply {
+        fun channel(id: UUID) = BluetoothGattCharacteristic(id,
+            BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE or
+                BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+            BluetoothGattCharacteristic.PERMISSION_WRITE).apply {
             addDescriptor(BluetoothGattDescriptor(CCCD_UUID, BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE)) }
         fun text(id: Int) = BluetoothGattCharacteristic(short(id), BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ)
         controlChar = channel(MG_CONTROL); dataChar = channel(MG_DATA)
@@ -258,39 +381,83 @@ class PairingServer(
                     addDescriptor(BluetoothGattDescriptor(CCCD_UUID, BluetoothGattDescriptor.PERMISSION_READ or BluetoothGattDescriptor.PERMISSION_WRITE)) }) })
     }
     /** Android stops a connectable advertisement when a phone connects. Start it again once the phone has gone. */
-    private fun readvertise() { scope.launch { delay(400); synchronized(this@PairingServer) { if (running && peer == null) advertiseGadget() } } }
+    private fun readvertise() { scope.launch { delay(150); synchronized(this@PairingServer) { if (running && peer == null) advertiseGadget() } } }
+
+    private fun isPaired(): Boolean = gadgetKey?.invoke() != null
 
     private var rotation: Job? = null
     private val setCallback = object : android.bluetooth.le.AdvertisingSetCallback() {
         override fun onAdvertisingSetStarted(set: android.bluetooth.le.AdvertisingSet?, txPower: Int, status: Int) {
-            if (status != ADVERTISE_SUCCESS || set == null) { android.util.Log.i("Gadget", "bluetooth: advertising failed $status"); return }
-            activeSet = set
-            onStatus("Pairing as ${advertisedName}")
-            // One advertiser, so one address, taking turns between the gadget service and the setup service: a phone
-            // that looks for either finds the same device (muse-gadget-sdk, protocols/README.md, Gadget setup v2).
-            rotation?.cancel()
-            rotation = scope.launch { var setup = false
-                while (true) { delay(1500); setup = !setup; try { set.setAdvertisingData(advertisement(setup)) } catch (_: Exception) { break } } }
+            synchronized(this@PairingServer) {
+                if (!running) return
+                if (status != ADVERTISE_SUCCESS || set == null) {
+                    android.util.Log.i("Gadget", "bluetooth: advertising failed $status")
+                    return
+                }
+                activeSet = set
+                onStatus("Pairing as ${advertisedName}")
+                // While unpaired, stay steadily on Link setup (0x02) so iOS discovery/setup never misses a cycle.
+                // Once paired, rotate between MG_SERVICE and saved Link setup (0x03) while disconnected.
+                if (isPaired() && peer == null) startRotation(set) else {
+                    rotation?.cancel()
+                    rotation = null
+                }
+            }
         }
     }
+
+    private fun startRotation(set: android.bluetooth.le.AdvertisingSet) {
+        rotation?.cancel()
+        rotation = scope.launch {
+            var setup = false
+            while (isActive) {
+                delay(1500)
+                setup = !setup
+                val shouldRotate = synchronized(this@PairingServer) { running && peer == null && set === activeSet && isPaired() }
+                if (!shouldRotate) break
+                try {
+                    set.setAdvertisingData(advertisement(setup))
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }
+    }
+
     private fun advertisement(setup: Boolean): AdvertiseData =
         if (!setup) AdvertiseData.Builder().addServiceUuid(ParcelUuid(MG_SERVICE)).setIncludeDeviceName(false).build()
         // Flags: bit 0 set up, bit 1 a Bluetooth gadget. Company id 0xFFFF is the test id the protocol names.
         else AdvertiseData.Builder().addServiceUuid(ParcelUuid(SERVICE_UUID))
-            .addManufacturerData(0xFFFF, byteArrayOf(if (currentCredentials() != null) 3 else 2)).setIncludeDeviceName(false).build()
+            .addManufacturerData(0xFFFF, byteArrayOf(if (isPaired()) 3 else 2)).setIncludeDeviceName(false).build()
     private var activeSet: android.bluetooth.le.AdvertisingSet? = null
     private fun advertiseGadget() {
+        val paired = isPaired()
         // Android switches the set off when a phone connects. Switch the same set back on: stopping and starting one
         // callback in quick succession can leave nothing advertising.
-        activeSet?.let { set -> try { set.enableAdvertising(true, 0, 0); android.util.Log.i("Gadget", "bluetooth: advertising again"); return } catch (_: Exception) { activeSet = null } }
+        activeSet?.let { set ->
+            try {
+                set.setAdvertisingData(advertisement(setup = !paired))
+                set.enableAdvertising(true, 0, 0)
+                if (paired && peer == null) startRotation(set)
+                android.util.Log.i("Gadget", "bluetooth: advertising_gadget paired=$paired (re-enabled)")
+                return
+            } catch (_: Exception) {
+                activeSet = null
+            }
+        }
         rotation?.cancel()
+        rotation = null
         val parameters = android.bluetooth.le.AdvertisingSetParameters.Builder().setLegacyMode(true).setConnectable(true).setScannable(true)
             // INTERVAL_LOW is the short interval (100 ms). INTERVAL_HIGH is one advertisement a second: with two
             // advertisements taking turns, a phone scanning in the background could go minutes without seeing this r1.
             .setInterval(android.bluetooth.le.AdvertisingSetParameters.INTERVAL_LOW)
             .setTxPowerLevel(android.bluetooth.le.AdvertisingSetParameters.TX_POWER_MEDIUM).build()
-        try { advertiser?.startAdvertisingSet(parameters, advertisement(false), AdvertiseData.Builder().setIncludeDeviceName(true).build(), null, null, setCallback) }
-        catch (e: Exception) { android.util.Log.i("Gadget", "bluetooth: advertising failed " + e.javaClass.simpleName) }
+        try {
+            advertiser?.startAdvertisingSet(parameters, advertisement(setup = !paired), AdvertiseData.Builder().setIncludeDeviceName(true).build(), null, null, setCallback)
+            android.util.Log.i("Gadget", "bluetooth: advertising_gadget paired=$paired (started)")
+        } catch (e: Exception) {
+            android.util.Log.i("Gadget", "bluetooth: advertising failed " + e.javaClass.simpleName)
+        }
     }
 
     /**
@@ -304,12 +471,13 @@ class PairingServer(
         scope.launch { delay(500); try { server?.cancelConnection(device) } catch (_: Exception) {} }
     }
 
-    /** The owner's confirmation on the r1 itself. It counts only after the phone has been told to wait for it. */
+    /** The owner's confirmation on the r1 itself. It counts only after the confirm_required notification has drained. */
     @Synchronized fun press(): Boolean {
-        if (!armed || !crypto.confirmed) return false
-        armed = false; pressed = true; crypto.extend()
+        if (!pressArmed || !crypto.confirmPress()) return false
+        pressArmed = false
         val status = JSONObject().put("type", "status").put("status", "pairing_confirmed")
         sdkTokenProvider()?.takeIf { it.isNotBlank() }?.let { status.put("sdk_token", it) }
+        android.util.Log.i("Gadget", "setup: confirmed")
         sendEncrypted(status); onStatus("pairing_confirmed")
         return true
     }
@@ -336,22 +504,36 @@ class PairingServer(
             } catch (e: Exception) { android.util.Log.i("Gadget", "bluetooth: bonding failed " + e.javaClass.simpleName) }
         }
     }
-    @Synchronized fun dismiss() { if (armed) { armed = false; crypto.reset() } }
+    @Synchronized fun dismiss() { if (pressQueued || pressArmed) { pressQueued = false; pressArmed = false; crypto.reset() } }
 
-    @Synchronized private fun clearSession() { armed = false; pressed = false; gadget?.reset(); generation++; provisioning = false; subscribed = false; peer = null; mtu = 23; assembler.reset(); crypto.reset(); outgoing.clear(); notifying = false; closeAfterDrain = false }
+    @Synchronized private fun clearSessionLocked() {
+        pressQueued = false; pressArmed = false; authOkPending = false
+        generation++; provisioning = false
+        subscribed = false; controlSubscribed = false; dataSubscribed = false; nusSubscribed = false
+        peer = null; mtu = 23; assembler.reset(); crypto.reset(); outgoing.clear(); notifying = false; closeAfterDrain = false
+    }
 
     private fun handle(bytes: ByteArray) {
         val command = try { JSONObject(String(bytes, UTF_8)) } catch (_: Exception) { sendPlain("error_invalid_command"); return }
         if (dev.cameronpak.muser1.BuildConfig.DEBUG) android.util.Log.i("Gadget", "setup < " + command.optString("action").take(40))
         when (val action = command.optString("action")) {
-            "get_device_info" -> send(JSONObject().put("type", "device_info").put("node_id", identity.nodeId)
-                .put("device_id", identity.deviceId).put("mac", identity.mac).put("model", "hatch_link")
-                .put("version", "1.0.0").put("build_sha", "").put("network_ready", online())
-                .put("pairing_protocol", 5).put("pairing_auth", "none").put("pairing_auth_epoch", 0)
-                .put("pairing_policy", crypto.policy).apply {
-                    // "optional": this r1 joins Wi-Fi by itself, so the phone may hand over the token alone.
-                    if (gadget != null) put("wifi", "optional").put("mgcommands", 1) })
-            "pairing_client_hello" -> try { generation++; provisioning = false; armed = false; pressed = false; send(crypto.hello(command)) } catch (_: PairingException) { sendPlain("error_pairing_invalid_hello") }
+            "get_device_info" -> {
+                android.util.Log.i("Gadget", "setup: device_info")
+                send(JSONObject().put("type", "device_info").put("node_id", identity.nodeId)
+                    .put("device_id", identity.deviceId).put("mac", identity.mac).put("model", "hatch_link")
+                    .put("version", "1.0.0").put("build_sha", "").put("network_ready", online())
+                    .put("pairing_protocol", 5).put("pairing_auth", "none").put("pairing_auth_epoch", 0)
+                    .put("pairing_policy", crypto.policy).apply {
+                        // "optional": this r1 joins Wi-Fi by itself, so the phone may hand over the token alone.
+                        if (gadget != null) put("wifi", "optional").put("mgcommands", 1) })
+            }
+            "pairing_client_hello" -> try {
+                generation++; provisioning = false; pressQueued = false; pressArmed = false; authOkPending = false
+                outgoing.removeIf { it.first == tx }
+                val ready = crypto.hello(command)
+                android.util.Log.i("Gadget", "setup: hello_accepted")
+                send(ready)
+            } catch (_: PairingException) { sendPlain("error_pairing_invalid_hello") }
             "pairing_encrypted" -> try { handleEncrypted(crypto.decrypt(command)) } catch (_: PairingException) {
                 sendPlain("error_pairing_decrypt"); peer?.let { server?.cancelConnection(it) }
             }
@@ -363,12 +545,14 @@ class PairingServer(
     private fun handleEncrypted(command: JSONObject) {
         if (dev.cameronpak.muser1.BuildConfig.DEBUG) android.util.Log.i("Gadget", "setup < (encrypted) " + command.optString("action").take(40) + " keys=" + command.keys().asSequence().filter { !it.contains("token") && it != "password" }.joinToString(","))
         if (!crypto.confirmed && command.optString("action") != "pairing_client_finished") {
-            resetWithError()
+            if (pressQueued || pressArmed) sendEncryptedStatus("error_pairing_confirm_required")
+            else resetWithError()
             return
         }
         when (command.optString("action")) {
             "pairing_client_finished" -> if (crypto.confirm(command) && gadget != null) {
-                sendEncryptedStatus("confirm_required"); armed = true
+                pressQueued = true
+                sendEncrypted(JSONObject().put("type", "status").put("status", "confirm_required"))
             } else if (crypto.confirmed) {
                 val status = JSONObject().put("type", "status").put("status", "pairing_confirmed")
                 sdkTokenProvider()?.takeIf { it.isNotBlank() }?.let { status.put("sdk_token", it) }
@@ -376,7 +560,7 @@ class PairingServer(
             } else resetWithError()
             "wifi_scan" -> if (crypto.confirmed) sendEncrypted(JSONObject().put("type", "wifi_scan_result").put("networks",
                 if (online()) JSONArray().put(JSONObject().put("ssid", "Current connection").put("rssi", -30).put("auth", "open")) else JSONArray()))
-            "provision_v2" -> if (crypto.confirmed && (gadget == null || pressed)) provision(command) else sendEncryptedStatus("error_pairing_confirm_required")
+            "provision_v2" -> if (crypto.confirmed) provision(command) else sendEncryptedStatus("error_pairing_confirm_required")
             else -> sendEncryptedStatus("error_unknown_action")
         }
     }
@@ -388,35 +572,84 @@ class PairingServer(
         val noise = command.optString("noise_host").ifBlank { "hatch.metaaivm.com" }
         if (command.optString("token_type") != "device" || access.isBlank() || refresh.isBlank() ||
             !firstPartyApi(api) || !firstPartyNoise(noise)) { sendEncryptedStatus("error_missing_credentials"); return }
+        val credentials = DeviceCredentials(identity.deviceId, access, refresh, api, noise)
+        when (ProvisioningMode.select(command, allowTokenOnly = gadget != null)) {
+            ProvisioningMode.INVALID_WIFI -> {
+                sendEncryptedStatus("error_missing_credentials")
+                return
+            }
+            ProvisioningMode.TOKEN_ONLY -> {
+                android.util.Log.i("Gadget", "setup: token_only_requested")
+                crypto.extend()
+                provisioning = true
+                val stamp = generation
+                scope.launch {
+                    try {
+                        gadget?.reset()
+                        synchronized(this@PairingServer) {
+                            if (stamp != generation || !running || !crypto.confirmed) return@launch
+                            if (!commitCredentials(credentials, tokenOnly = true)) {
+                                sendEncryptedStatus("error_storage")
+                                return@launch
+                            }
+                            android.util.Log.i("Gadget", "setup: token_only_provisioned")
+                            finishProvisioning()
+                        }
+                    } finally {
+                        synchronized(this@PairingServer) { if (stamp == generation) provisioning = false }
+                    }
+                }
+                return
+            }
+            ProvisioningMode.CURRENT_CONNECTION -> Unit
+        }
         crypto.extend()
         provisioning = true
         val stamp = generation
         scope.launch {
             try {
-                // A gadget set up with no Wi-Fi details gets its token only, and reports no Wi-Fi steps.
-                val tokenOnly = gadget != null && command.optString("ssid").isEmpty()
                 synchronized(this@PairingServer) {
                     if (stamp != generation) return@launch
-                    if (!tokenOnly) sendEncryptedStatus("wifi_connecting")
-                    if (!online() && !tokenOnly) { sendEncryptedStatus("wifi_failed"); return@launch }
-                    if (!tokenOnly) sendEncryptedStatus("wifi_connected")
+                    sendEncryptedStatus("wifi_connecting")
+                    if (!online()) { sendEncryptedStatus("wifi_failed"); return@launch }
+                    sendEncryptedStatus("wifi_connected")
                 }
-                val credentials = DeviceCredentials(identity.deviceId, access, refresh, api, noise)
-                // Offline, a token-only setup is taken as it comes, as the SDK's Bluetooth gadgets take it: they never
-                // reach Muse themselves. Online, the pair is checked first.
-                val valid = (tokenOnly && !online()) || verify(credentials)
+                val valid = verify(credentials)
+                if (valid) gadget?.reset()
                 synchronized(this@PairingServer) {
                     if (stamp != generation || !running || !crypto.confirmed) return@launch
                     if (!valid) { sendEncryptedStatus("auth_failed"); return@launch }
-                    if (!onProvisioned(credentials)) { sendEncryptedStatus("error_storage"); return@launch }
-                    if (gadget != null) saveGadgetKey(GadgetSession.proofKey(access, identity.nodeId))
-                    sendEncryptedStatus("auth_ok")
-                    // A gadget keeps its link for the phone. Its setup session is used up: a new setup needs a new hello and press.
-                    if (gadget != null) { crypto.reset(); pressed = false } else closeAfterDrain = true
-                    notifyNext()
+                    if (!commitCredentials(credentials, tokenOnly = false)) { sendEncryptedStatus("error_storage"); return@launch }
+                    android.util.Log.i("Gadget", "setup: provisioned")
+                    finishProvisioning()
                 }
             } finally { synchronized(this@PairingServer) { if (stamp == generation) provisioning = false } }
         }
+    }
+
+    private fun commitCredentials(credentials: DeviceCredentials, tokenOnly: Boolean): Boolean {
+        val proofKey = if (gadget != null) GadgetSession.proofKey(credentials.accessToken, identity.nodeId) else null
+        return try {
+            if (gadget != null && saveGadget != null && proofKey != null) {
+                saveGadget.invoke(credentials, proofKey, tokenOnly)
+            } else {
+                if (!onProvisioned(credentials)) return false
+                if (proofKey != null) saveGadgetKey(proofKey)
+                true
+            }
+        } finally {
+            proofKey?.fill(0)
+        }
+    }
+
+    private fun finishProvisioning() {
+        sendEncrypted(JSONObject().put("type", "status").put("status", "auth_ok"))
+        if (gadget != null) {
+            authOkPending = true
+        } else {
+            closeAfterDrain = true
+        }
+        notifyNext()
     }
 
     private fun verify(value: DeviceCredentials): Boolean = try {
@@ -431,7 +664,13 @@ class PairingServer(
     } } catch (_: Exception) { false }
     private fun firstPartyNoise(value: String) = value.lowercase().trimEnd('.').let { host -> host == "metaaivm.com" || host.endsWith(".metaaivm.com") || host == "muse.ai" || host.endsWith(".muse.ai") }
     private fun online(): Boolean = context.getSystemService(ConnectivityManager::class.java).let { cm -> cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true }
-    private fun resetWithError() { crypto.reset(); sendPlain("error_pairing_decrypt"); peer?.let { server?.cancelConnection(it) } }
+    private fun resetWithError() {
+        crypto.reset()
+        pressQueued = false
+        pressArmed = false
+        sendPlain("error_pairing_decrypt")
+        peer?.let { server?.cancelConnection(it) }
+    }
     private fun sendEncryptedStatus(status: String) { onStatus(status); sendEncrypted(JSONObject().put("type", "status").put("status", status)) }
     @Synchronized private fun sendEncrypted(value: JSONObject) { crypto.encrypt(value)?.let { lastStatus = "encrypted_status"; send(it) } }
     private fun sendPlain(value: String) { lastStatus = value.take(31); if (gadget != null && dev.cameronpak.muser1.BuildConfig.DEBUG) android.util.Log.i("Gadget", "setup > $value"); queue(value.toByteArray(UTF_8)) }
@@ -440,12 +679,53 @@ class PairingServer(
     @Synchronized private fun notifyNext() {
         if (notifying) return
         val next = outgoing.poll()
-        if (next == null) { if (closeAfterDrain) close(); return }
+        if (next == null) {
+            if (pressQueued) {
+                pressQueued = false
+                pressArmed = true
+                android.util.Log.i("Gadget", "setup: confirm_press_ready")
+                onStatus("confirm_required")
+            }
+            if (authOkPending) {
+                authOkPending = false
+                crypto.reset()
+                pressQueued = false
+                pressArmed = false
+                android.util.Log.i("Gadget", "setup: auth_ok_drained")
+                onStatus("auth_ok")
+                try {
+                    activeSet?.setAdvertisingData(advertisement(setup = false))
+                } catch (_: Exception) {}
+                if (peer == null) activeSet?.let { startRotation(it) }
+            }
+            if (closeAfterDrain) close()
+            return
+        }
         val device = peer ?: return; val characteristic = next.first; val packet = next.second
         notifying = true
-        val ok = if (Build.VERSION.SDK_INT >= 33) server?.notifyCharacteristicChanged(device, characteristic, false, packet) == BluetoothStatusCodes.SUCCESS
-            else { @Suppress("DEPRECATION") characteristic.value = packet; @Suppress("DEPRECATION") server?.notifyCharacteristicChanged(device, characteristic, false) == true }
-        if (!ok) { notifying = false; clearSession() }
+        val ok = if (Build.VERSION.SDK_INT >= 33) {
+            server?.notifyCharacteristicChanged(device, characteristic, false, packet) == BluetoothStatusCodes.SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            characteristic.value = packet
+            @Suppress("DEPRECATION")
+            server?.notifyCharacteristicChanged(device, characteristic, false) == true
+        }
+        if (!ok) {
+            notificationFailedLocked(null)
+            scope.launch { gadget?.reset() }
+        }
+    }
+
+    private fun notificationFailedLocked(status: Int?) {
+        notifying = false
+        android.util.Log.i("Gadget", "bluetooth: notification_failed" + (status?.let { " status=$it" } ?: ""))
+        peer?.let {
+            connectedMtu.remove(it)
+            try { server?.cancelConnection(it) } catch (_: Exception) {}
+        }
+        clearSessionLocked()
+        if (gadget != null && running) readvertise()
     }
 
     companion object {
