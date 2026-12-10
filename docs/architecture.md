@@ -10,7 +10,7 @@ One Android app, package `dev.cameronpak.muser1`, plain Kotlin views, no UI fram
 | `pairing/` | Bluetooth pairing with the Muse phone app. |
 | `transport/NoiseSession.kt`, `WireCodec.kt` | Encrypted link and message framing. Derived from the Muse gadget SDK; see `transport/PROVENANCE.md`. |
 | `transport/MuseConnection.kt` | Connects, registers the device and its commands, sends text, voice and photos, answers commands Muse invokes. Holds the device description Muse reads. |
-| `transport/ReplyTracker.kt` | Turns the event stream into replies, follow-up answers, status text, browser activity, pictures and cards. |
+| `transport/ReplyTracker.kt` | Turns the event stream into replies, follow-up answers, status text, browser activity, pictures, cards and Space cards. |
 | `transport/VoiceLink.kt` | The second connection a live call runs on, and the call's signalling: voice call and video call. |
 | `transport/CallJoin.kt` | The video call's join message (Thrift Compact). |
 | `transport/CallMedia.kt` | The video call's media: connectivity checks over UDP, SRTP, RTP, H.264 reassembly. |
@@ -64,6 +64,7 @@ Protocol notes:
 | `ControlTray.kt`, `Panels.kt` | The swipe-up tray, settings pages, voice notes. |
 | `Polish.kt` | Alarm card, theme picker, weather, score and briefing cards. |
 | `Toys.kt` | The four games. |
+| `Spaces.kt` | Files of a Space (a small web app Muse built): fetched from the workspace with the gadget file call, kept on the device, and served to the page viewer under an address of its own per Space. |
 | `Music.kt` | Reads what is playing from Android's media sessions; pill and card. |
 | `Bluetooth.kt`, `WebActivity.kt`, `CameraActivity.kt` | Bluetooth page, in-app page viewer, camera. |
 | `SideButtonService.kt`, `SideButtonGesture.kt` | Accessibility service that reads the side button and wheel. |

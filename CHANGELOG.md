@@ -1,5 +1,20 @@
 # Release Log
 
+## 1.5 (2026-12-10)
+
+### Spaces
+
+A Space is a small app that Muse builds on request: a game, a toy, a quiz.
+
+- When Muse finishes building a Space, the conversation shows its card: preview picture, name and an **Open** link.
+- **Open** runs the Space full screen on the R1, with touch and sound. The round button closes it.
+- New tray button, **Spaces**: the list of Spaces the R1 knows. Tap a row to open it. Hold a row, then tap it, to remove it from the list.
+- The list fills from new Space cards and from the recent conversation, so a Space built in the Muse app or on the web appears too.
+- The R1 keeps a copy of each Space it has opened. A kept Space opens without a connection to Muse.
+- Each Space has its own storage on the R1 for what it saves, such as a best score.
+- A Space runs from the R1's copy of its files, outside the Muse app. Parts of a Space that call Muse's servers do not work.
+- Removing a Space from the list does not delete it from Muse.
+
 ## 1.3.5 (2026-12-10)
 
 ### Phone Link (Experimental)

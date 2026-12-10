@@ -26,7 +26,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /** One line of the settings list. `value` is shown at the right and read again after each tap. */
-internal class SettingsRow(val group: String, val title: String, val value: () -> String = { "" }, val action: () -> Unit)
+internal class SettingsRow(val group: String, val title: String, val value: () -> String = { "" }, val hold: (() -> Unit)? = null, val action: () -> Unit)
 
 /**
  * Local addition: the settings list, grouped as on the Muse Charm (Device, Agent, Security).
@@ -72,6 +72,7 @@ internal class SettingsPanel(context: Context, private val accent: Int, private 
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     row.action(); postDelayed({ if (isAttachedToWindow) rebuild() }, 200)
                 }
+                row.hold?.let { hold -> setOnLongClickListener { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); hold(); post { if (isAttachedToWindow) rebuild() }; true } }
             }
             line.addView(View(context).apply {
                 background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(accent) }

@@ -210,6 +210,8 @@ internal class MuseScreen(
         }
     }
     var onCamera: () -> Unit = {}
+    /** Local addition: open the list of Spaces (small apps Muse built). */
+    var onSpaces: () -> Unit = {}
     /** Any touch on the screen: lets the activity bring the screen back to full brightness. */
     var onActivity: () -> Unit = {}
 
@@ -895,6 +897,7 @@ internal class MuseScreen(
             ControlTray.Item("camera") { closeTray(); onCamera() },
             ControlTray.Item("notes") { closeTray(); setPage(3) },
             ControlTray.Item("chat") { closeTray(); setPage(-1) },
+            ControlTray.Item("spaces") { closeTray(); onSpaces() },
             ControlTray.Item("toys") { closeTray(); setPage(1) },
             ControlTray.Item("settings") { closeTray(); setPage(2) })
     } }

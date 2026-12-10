@@ -371,6 +371,24 @@ class MuseConnection(
             shape(row, 0).chunked(3500).forEach { note("shape $i: $it") } }
     }
 
+    /** Local addition: the Spaces Muse built in the recent chat, as slug and name, for the r1's Spaces list. */
+    suspend fun spaces(limit: Int): List<Pair<String, String>> {
+        val rows = readHistory(null, limit).optJSONObject("result")?.optJSONArray("chat_events") ?: return emptyList()
+        val found = LinkedHashMap<String, String>()
+        for (i in 0 until rows.length()) { val row = rows.optJSONObject(i) ?: continue
+            if (row.optString("event_name") != "message.assistant") continue
+            val widgets = row.optJSONObject("payload")?.optJSONArray("widgets") ?: continue
+            for (j in 0 until widgets.length()) { val widget = widgets.optJSONObject(j) ?: continue
+                if (widget.optString("kind") != "space_build_completed") continue
+                val data = widget.optJSONObject("data") ?: runCatching { JSONObject(widget.optString("data")) }.getOrNull() ?: continue
+                if (data.optString("construction_status") == "failed") continue
+                val slug = data.optString("space_slug").ifBlank { data.optString("slug") }
+                if (!Regex("[a-z0-9][a-z0-9-]{0,63}").matches(slug)) continue
+                found[slug] = data.optString("display_name").ifBlank { data.optString("name") }.ifBlank { slug }
+            } }
+        return found.toList()
+    }
+
     /** Local test aid: show the cards of recent stored messages again. */
     suspend fun replayCards(limit: Int) {
         val rows = readHistory(null, limit).optJSONObject("result")?.optJSONArray("chat_events") ?: return

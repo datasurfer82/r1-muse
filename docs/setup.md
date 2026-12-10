@@ -72,8 +72,21 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
-| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, games, settings. |
+| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, Spaces, games, settings. |
 | Turn the R1 upside down | The avatar tumbles and the screen rotates. |
+
+## Spaces
+
+A Space is a small app that Muse builds on request. Ask for one by voice, for example "Build me a space: a dice roller with sound."
+
+| Action | Result |
+|---|---|
+| Muse finishes a Space | Its card appears in the conversation: preview picture, name and **Open**. |
+| Tap **Open** | The Space runs full screen. The round button closes it. |
+| Tap **Spaces** in the tray | Lists the Spaces the R1 knows: those built while it was connected and those in the recent conversation. |
+| Hold a row in the list, then tap it | Removes the Space from the list and deletes the R1's copy. The Space stays in Muse. |
+
+The R1 keeps a copy of each Space it has opened, so a kept Space opens without a connection to Muse.
 
 ## Phone Link
 
@@ -119,6 +132,9 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 - An avatar with a light backdrop can show as a full square for a moment on the first launch after an update.
 - Weather, score and briefing cards appear only when Muse calls the matching device command. If the reply is text only, ask Muse to "show it on my Rabbit".
 - Score cards show team initials. Muse does not send logos.
+- A Space runs from the R1's copy of its files, outside the Muse app. Parts of a Space that call Muse's servers do not work.
+- A Space has no access to the microphone or camera.
+- The Spaces list holds only Spaces from the recent conversation. An older Space appears after Muse builds or changes it again.
 - No talking-mouth animation outside a live call. Muse does not provide those clips to gadgets.
 - Live calls are experimental in the Muse gadget SDK and can change or stop working.
 - A live call is half duplex: while Muse speaks, the microphone sends silence, so Muse cannot be interrupted by voice.

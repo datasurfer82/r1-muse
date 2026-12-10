@@ -549,6 +549,8 @@ class MainActivity : MuseActivity() {
             screen.onActivity = { stayAwake() }
             screen.onVoiceNote = { wav -> sendVoiceNote(wav) }
             screen.onOpenLink = { url -> openLink(url) }
+            screen.onSpaces = { showSpaces() }
+            SpaceFiles.link = { connection }
             screen.settingsRows = {
                 val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
                 listOf(
@@ -723,7 +725,7 @@ class MainActivity : MuseActivity() {
         super.onNewIntent(next);setIntent(next)
         // Local test hook: adb shell am start -n …/.MainActivity --es r1_test tumble|celebrate|wake
         if (BuildConfig.DEBUG) when (next.getStringExtra("r1_test")) { "gadget" -> { startGadgetLink(); return }; "gadget_fresh" -> { startGadgetLink(fresh = true); return }; "classic_fresh" -> { startClassicFresh(); return }; "gadget_stop" -> { pairing?.close(); pairing = null; stopPhoneLink(); return } }
-        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
+        when (next.getStringExtra("r1_test")) { "work" -> { screen.setWorking(true); screen.activityNote = next.getStringExtra("text").orEmpty(); screen.postDelayed({ screen.setWorking(false); screen.activityNote = "" }, 9000) }; "lock" -> screen.postDelayed({ toggleRest() }, 1200); "music" -> screen.music.fake("River Flows in You", "Brooklyn Duo", AvatarSync.still(this)?.let { android.graphics.BitmapFactory.decodeFile(it.path) }); "musiccard" -> screen.openMusic(); "bluetooth" -> openBluetooth(); "apps" -> openApps(); "weather" -> showAnswerCard("weather", org.json.JSONObject().put("condition", next.getStringExtra("text") ?: "Cloudy").put("temperature", 42).put("location", "Sample City").put("rain_percent", 2).put("wind", "NW 4 mph").put("night", next.getIntExtra("n", 0) == 1), "t" + System.currentTimeMillis()); "score" -> showAnswerCard("score", org.json.JSONObject().put("league", "NBA").put("status", "Final").put("away_team", "BOS").put("away_score", 105).put("home_team", "CHA").put("home_score", 99), "t" + System.currentTimeMillis()); "briefing" -> showAnswerCard("card", org.json.JSONObject().put("label", "TONIGHT").put("title", "Christmas parade").put("body", "Starts at 7 on Main Street. Roads close from 6. Park at the school lot."), "t" + System.currentTimeMillis()); "timer" -> { android.util.Log.i("MuseR1", "timer test: exact=" + LocalClock.exact(this)); if (LocalClock.exact(this)) { LocalClock.add(this, ClockCommand("timer", seconds = next.getIntExtra("n", 8).toLong(), title = "Test")); watchClock() } }; "alarm" -> screen.showOverlay(AlarmCard(this, { screen.hideOverlay() }, { screen.hideOverlay() }).apply { title = "Alarm 1"; time = "04:47" }); "theme" -> screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { screen.hideOverlay() }); "tumble" -> screen.tumble(); "celebrate" -> screen.celebrate(); "wake" -> screen.wake(); "tray" -> screen.openTray(); "options" -> screen.showOptions(listOf("Mar 12-16, 4 nights", "Mar 12-17, 5 nights", "Let it lapse")) { index -> android.util.Log.i("MuseR1", "test option picked $index") }; "rest" -> screen.postDelayed({ toggleRest() }, 1500); "pill" -> screen.flashPill("Device hot", 6000); "peek" -> connection?.let { c -> scope.launch(Dispatchers.IO) { val at = next.getStringExtra("path").orEmpty(); if (at.startsWith("workspace/ts-spaces/")) { val b = runCatching { c.file(at, 2 * 1024 * 1024) }.getOrNull(); (String(b ?: ByteArray(0)).take(6000)).chunked(3000).forEach { android.util.Log.i("MuseR1", "peek ${b?.size}: $it") } } } }; "shape" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.debugShape(next.getIntExtra("n", 10)) }.onFailure { android.util.Log.i("MuseR1", "shape failed " + it) } } }; "cards" -> connection?.let { c -> scope.launch(Dispatchers.IO) { runCatching { c.replayCards(next.getIntExtra("n", 60)) }.onFailure { android.util.Log.i("MuseR1", "cards failed " + it) } } }; "pics" -> connection?.let { c -> scope.launch { val paths = runCatching { withContext(Dispatchers.IO) { c.recentImagePaths() } }.getOrDefault(emptyList()); android.util.Log.i("MuseR1", "pics: " + paths.size); if (paths.isNotEmpty()) receiveImages("test-" + System.currentTimeMillis(), paths) } }; "outside" -> next.getStringExtra("text")?.let { receiveOutside("test-" + System.currentTimeMillis(), it, true) }; "say" -> next.getStringExtra("text")?.let { sendTypedMessage(it, plainConversation = true) }; "news" -> receiveOutside("test-" + System.currentTimeMillis(), "Flight to Rome just got cheaper. Ready to book?", true)}
     }
     internal val replyMuted get() = quietMode
     internal fun toggleReplyMute() {
@@ -1209,6 +1211,20 @@ class MainActivity : MuseActivity() {
                         "**Browser**: " + title + (if (domain.isBlank()) "" else "\n" + domain.removePrefix("www.")) + open)
                 }
             }
+            "space" -> {
+                val id = data.optString("id"); val slug = data.optString("slug"); val name = data.optString("name")
+                if (slug.isNotBlank()) rememberSpaces(listOf(slug to name), front = true)
+                if (id.isBlank() || slug.isBlank() || !firstTime("space-$id")) return
+                if (android.os.SystemClock.elapsedRealtime() - connectedAt < 4000) return
+                // The preview is a file in the workspace: keep the path after /fs/raw/, drop the version query.
+                val shot = runCatching { java.net.URLDecoder.decode(data.optString("preview").substringAfter("/fs/raw/", "").substringBefore('?'), "UTF-8") }.getOrDefault("")
+                scope.launch {
+                    val files = if (shot.isBlank()) emptyList() else fetchPictures(link, listOf(shot))
+                    kotlinx.coroutines.delay(900) // after the message it belongs to
+                    addToChat("card-space-$id", (if (files.isEmpty()) "" else "[[r1_images:" + files[0].name + "]]\n") +
+                        "**" + name + "**\nSpace\n[[r1_link:r1space:" + slug + "|Open]]")
+                }
+            }
             "card" -> {
                 val id = data.optString("id"); val text = data.optString("text")
                 if (id.isBlank() || text.isBlank() || !firstTime("card-$id")) return
@@ -1373,7 +1389,60 @@ class MainActivity : MuseActivity() {
             }
         }
     }
+    // Local addition: the Spaces this r1 knows of, newest first, kept as slug and name.
+    private fun knownSpaces(): List<Pair<String, String>> = runCatching {
+        val rows = org.json.JSONArray(getSharedPreferences("spaces", MODE_PRIVATE).getString("list", "[]"))
+        (0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("slug") to row.getString("name") } }
+    }.getOrDefault(emptyList())
+    private fun rememberSpaces(found: List<Pair<String, String>>, front: Boolean): Boolean {
+        val before = knownSpaces()
+        val prefs = getSharedPreferences("spaces", MODE_PRIVATE)
+        val hidden = prefs.getStringSet("hidden", emptySet()).orEmpty()
+        // A Space removed from the list stays out when the chat is read again; a new build brings it back.
+        if (front && found.any { it.first in hidden }) prefs.edit().putStringSet("hidden", hidden - found.map { it.first }.toSet()).apply()
+        val fresh = found.filter { (slug, name) -> slug.isNotBlank() && (front || slug !in hidden) && before.none { it.first == slug && it.second == name } }
+        if (fresh.isEmpty()) return false
+        val kept = before.filter { old -> fresh.none { it.first == old.first } }
+        val next = (if (front) fresh + kept else kept + fresh).take(60)
+        getSharedPreferences("spaces", MODE_PRIVATE).edit().putString("list", org.json.JSONArray().apply {
+            next.forEach { (slug, name) -> put(org.json.JSONObject().put("slug", slug).put("name", name)) } }.toString()).apply()
+        return true
+    }
+    /** Take a Space off this r1's list and drop its kept copy. The Space itself stays with Muse. */
+    private fun forgetSpace(slug: String) {
+        val prefs = getSharedPreferences("spaces", MODE_PRIVATE)
+        prefs.edit().putStringSet("hidden", prefs.getStringSet("hidden", emptySet()).orEmpty() + slug)
+            .putString("list", org.json.JSONArray().apply { knownSpaces().filter { it.first != slug }.forEach { (s, n) -> put(org.json.JSONObject().put("slug", s).put("name", n)) } }.toString()).apply()
+        SpaceFiles.forget(this, slug)
+    }
+    /** The Spaces list, opened from the tray. It also looks through the recent chat for Spaces built elsewhere. */
+    private fun showSpaces() {
+        var removing = "" // the row held down: its next tap removes it
+        val panel = SettingsPanel(this, AvatarSync.accentBright(this), {
+            knownSpaces().map { (slug, name) -> SettingsRow("Built by Muse \u00B7 hold to remove", name, { if (removing == slug) "Remove?" else "Open" }, hold = { removing = slug }) {
+                if (removing == slug) { removing = ""; forgetSpace(slug) } else { removing = ""; openSpace(slug) } } }
+                .ifEmpty { listOf(SettingsRow("Ask Muse to build one", "No Spaces yet") {}) }
+        }, { screen.hideOverlay() }, "Spaces")
+        screen.showOverlay(panel)
+        val link = connection ?: return
+        scope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { link.spaces(100) }.getOrDefault(emptyList()) }
+            if (rememberSpaces(found, front = false) && panel.isAttachedToWindow) panel.rebuild()
+        }
+    }
+    /** Local addition: fetch a Space's entry page from the workspace, then run the Space in the page viewer. */
+    private fun openSpace(slug: String) {
+        if (!SpaceFiles.slug.matches(slug)) return
+        screen.flashPill("Opening\u2026", 2500)
+        scope.launch {
+            val ready = withContext(Dispatchers.IO) { SpaceFiles.prepare(this@MainActivity, slug) }
+            if (!ready) { screen.flashPill("Could not load the Space", 4000); return@launch }
+            leftForCamera = true
+            startActivity(Intent(this@MainActivity, WebActivity::class.java).putExtra("space", slug))
+        }
+    }
     private fun openLink(url: String) {
+        if (url.startsWith("r1space:")) { openSpace(url.removePrefix("r1space:")); return }
         if (!url.startsWith("http")) return
         leftForCamera = true // keep the Muse link while the page is open
         startActivity(Intent(this, WebActivity::class.java).putExtra("url", url))

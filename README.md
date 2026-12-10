@@ -4,6 +4,12 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
+## New in 1.5
+
+| Feature | Description |
+|---|---|
+| Spaces | The small apps Muse builds on request (games, toys, quizzes) run on the R1. A finished Space shows as a card in the conversation with an **Open** link. A new **Spaces** button in the tray lists them. |
+
 ## New in 1.3.5
 
 | Feature | Description |
@@ -34,6 +40,7 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 | Live Call | Double press the side button for a spoken conversation with Muse. Muse's live picture of the avatar is shown and its mouth moves. Experimental. |
 | Conversation | Scrollable speech bubbles with pictures and tappable links. |
 | Cards | Hotel results, weather, sports scores and briefings. |
+| Spaces | Opens the small apps Muse builds, full screen with touch and sound. Listed under **Spaces** in the tray. |
 | Task Activity | Shows the site and step Muse is working on during a task. |
 | Camera | One tap sends a photo to Muse. Muse can also take a photo when asked by voice. |
 | Voice Notes | Recordings of up to 60 seconds, sent to Muse. |

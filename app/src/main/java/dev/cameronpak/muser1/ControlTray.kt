@@ -47,7 +47,7 @@ internal class ControlTray(context: Context) : View(context) {
     init { defaultFocusHighlightEnabled = false }
 
     private fun button(index: Int): RectF {
-        val size = dp(60f)
+        val size = dp(if (items.size > 5) 54f else 60f) // six fit the r1 at a slightly smaller size
         val gap = ((width - dp(24f) - items.size * size) / (items.size - 1).coerceAtLeast(1)).coerceAtMost(dp(18f))
         val total = items.size * size + (items.size - 1) * gap
         val left = (width - total) / 2f + index * (size + gap)
@@ -126,6 +126,12 @@ internal class ControlTray(context: Context) : View(context) {
                     canvas.drawArc(cx - 4 * u, cy - 12 * u, cx + 14 * u, cy + 12 * u, -45f, 90f, false, ink)
                 } else {
                     canvas.drawLine(cx + 5 * u, cy - 5 * u, cx + 13 * u, cy + 5 * u, ink); canvas.drawLine(cx + 13 * u, cy - 5 * u, cx + 5 * u, cy + 5 * u, ink)
+                }
+            }
+            "spaces" -> { // four rounded tiles
+                for (row in 0..1) for (col in 0..1) {
+                    val left = cx - 11 * u + col * 12.5f * u; val top = cy - 11 * u + row * 12.5f * u
+                    canvas.drawRoundRect(left, top, left + 9.5f * u, top + 9.5f * u, 2.6f * u, 2.6f * u, ink)
                 }
             }
             else -> { // settings: a gear

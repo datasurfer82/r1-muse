@@ -23,7 +23,7 @@ A debug or shared build accepts hooks that show a state without a live conversat
 Names: `tumble`, `celebrate`, `wake`, `work` (`--es text` for the task name), `tray`, `options`, `rest`, `lock`,
 `pill`, `news`, `say` and `outside` (`--es text '...'`), `pics`, `cards`, `music`, `musiccard`, `bluetooth`, `apps`,
 `alarm`, `theme`, `timer` (`--ei n` seconds), `weather` (`--es text 'Light rain'`, `--ei n 1` for night), `score`,
-`briefing`. `say` sends a real message to Muse.
+`briefing`, `peek` (`--es path 'workspace/ts-spaces/<slug>/space.json'`, logs a file of a Space). `say` sends a real message to Muse.
 
 No hook starts a live call or opens the microphone or camera. Keep it that way: any app on the device can send these.
 
