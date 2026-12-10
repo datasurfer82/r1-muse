@@ -11,11 +11,14 @@
 - One setup serves both links: the R1 keeps its own connection to Muse and the phone holds the Bluetooth link.
 - Live calls need the R1's own connection. With only the phone link up, a double press says so.
 - The link mark in the controls shows Wi-Fi, a phone, or no link.
+- iPhone support, experimental, contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). The R1 needs a fixed Bluetooth address: see [Persistent Public BLE Address](docs/ble-public-address.md). On such an R1 the phone link skips the Bluetooth pairing.
+- **Settings > Agent > Android RPA bonding**: on by default, as before. It is the Bluetooth pairing an Android phone needs on an R1 whose address changes.
 
 | Platform | Status |
 |---|---|
 | Muse app on Android | Experimental. Tested on one device, a Samsung Galaxy Z Fold 8 with Muse 19.0.0. |
-| Muse app on iOS and iPadOS | Being worked on. Setup does not complete yet: it stops after the confirmation on the R1. Tested on an iPad with Muse 19.1.0. |
+| Muse app on iOS | Experimental. Tested on an iPhone 16 Pro, with a fixed Bluetooth address on the R1. |
+| Muse app on iPadOS | Setup does not complete yet: it stops at the confirmation on the R1. Tested on an iPad with Muse 19.1.0. |
 
 ### Fixes
 

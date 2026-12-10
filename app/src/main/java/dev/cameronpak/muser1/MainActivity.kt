@@ -592,6 +592,7 @@ class MainActivity : MuseActivity() {
                             .setPositiveButton("Clear") { _, _ -> unhandled.edit().clear().apply(); screen.refreshSettings() }.show() },
                     SettingsRow("Agent", "Live call", { if (inCall) "On a call. Tap to end" else if (gadgetReady && (!connected || connection?.viaTunnel == true)) "Needs Wi-Fi. Not available over the phone link" else "Tap, or double press the side button" }) { if (inCall) endCall() else startVideoCall() },
                     SettingsRow("Agent", "Phone link", { phoneLinkLabel() }) { togglePhoneLink() },
+                    SettingsRow("Agent", "Android RPA bonding", { androidRpaBondingLabel() }) { toggleAndroidRpaBonding() },
                     SettingsRow("Agent", "Reconnect to Muse", { if (connected) "Connected" else "Offline" }) { disconnect(); connect() },
                     SettingsRow("Agent", "Refresh avatar", { avatarStatus }) {
                         val link = connection
@@ -1741,10 +1742,42 @@ class MainActivity : MuseActivity() {
     /** True when a phone is connected over the gadget link and has proved it is the owner's. */
     private val gadgetReady get() = phoneLink?.gadget?.let { it.ready && it.proved } == true
     private val phoneLinkOn get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("phone_link", false)
+    private val staticBleAddress: Boolean by lazy {
+        dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.isStaticPublicAddress()
+    }
+    private val androidRpaBonding: Boolean
+        get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("android_rpa_bonding", true)
+    private fun androidRpaBondingLabel() = when {
+        staticBleAddress -> "Not needed (static BLE address)"
+        androidRpaBonding -> "On (for Android phones)"
+        else -> "Off (for iPhone)"
+    }
+    private fun toggleAndroidRpaBonding() {
+        val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
+        if (staticBleAddress) {
+            MuseAlertDialogBuilder(this).setTitle("Static BLE address active")
+                .setMessage("This R1 advertises a non-rotating public BLE address (${dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.LE_PRIVACY_PROP}=false), so iOS and Android reconnect without OS Bluetooth bonding.")
+                .setPositiveButton("Close", null).show()
+            return
+        }
+        if (androidRpaBonding) {
+            ui.edit().putBoolean("android_rpa_bonding", false).apply()
+            screen.refreshSettings()
+            return
+        }
+        MuseAlertDialogBuilder(this).setTitle("Android RPA bonding")
+            .setMessage("OS Bluetooth bonding lets unpatched Android phones follow rotating addresses, but breaks iOS reconnects. For iOS or bond-free Android, apply the static BLE address patch in docs/ble-public-address.md instead.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Turn on") { _, _ ->
+                ui.edit().putBoolean("android_rpa_bonding", true).apply()
+                screen.refreshSettings()
+            }.show()
+    }
     private fun phoneLinkLabel() = when {
         !phoneLinkOn -> "Off"
         gadgetReady -> "On. Phone connected"
         phoneLink == null -> "On. Not running"
+        staticBleAddress -> "On. Waiting (static BLE address)"
         else -> "On. Waiting for your phone"
     }
     private fun ownNetwork(): Boolean = getSystemService(android.net.ConnectivityManager::class.java).let { cm ->
@@ -1766,7 +1799,12 @@ class MainActivity : MuseActivity() {
         ui.edit().putBoolean("phone_link", true).apply()
         startGadgetLink()
         screen.refreshSettings()
-        if (phoneLink != null) screen.showNotice("Phone link is on.\n\nIn Muse on your phone, add a gadget and choose ${store.identity.gadgetName}.\n\nThen confirm here, and accept the Bluetooth pairing on both.")
+        if (phoneLink != null) {
+            val bondHint = if (dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.shouldAutoBond(staticBleAddress, androidRpaBonding))
+                ", and accept the Bluetooth pairing on both."
+            else "."
+            screen.showNotice("Phone link is on.\n\nIn Muse on your phone, add a gadget and choose ${store.identity.gadgetName}.\n\nThen confirm here$bondHint")
+        }
     }
     private fun stopPhoneLink() { gadgetTicker?.cancel(); gadgetAudio?.close(); gadgetAudio = null; phoneLink?.close(); phoneLink = null; gadgetTalking = false }
     /** Start the link if the owner switched it on and it is not running: at launch, and when Bluetooth comes back. */
@@ -1816,7 +1854,19 @@ class MainActivity : MuseActivity() {
                 val old = store.credentials()
                 if (old == null) false else { store.save(DeviceCredentials(old.deviceId, access, refresh, old.apiUrlV2, old.noiseHost))
                     connection?.adopt(access, refresh); android.util.Log.i("Gadget", "token pair updated by the phone"); true }
-            } catch (_: Exception) { false } })
+            } catch (_: Exception) { false } },
+            saveGadget = { credentials, proofKey, tokenOnly ->
+                if (fresh) {
+                    android.util.Log.i("Gadget", "fresh test: the phone handed over a token pair (not stored)")
+                    false
+                } else try {
+                    store.saveGadget(credentials, proofKey, tokenOnly)
+                    runOnUiThread { repairPairingRequested = false; disconnect(); connect() }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            })
         val session = server.gadget!!
         gadgetAudio?.close(); gadgetTicker?.cancel()
         val audio = dev.cameronpak.muser1.gadget.GadgetAudio(session) { on -> android.util.Log.i("Gadget", "speaker $on"); runOnUiThread { stayAwake(); gadgetSpeaking = on
@@ -1825,7 +1875,12 @@ class MainActivity : MuseActivity() {
             else { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } }
         gadgetAudio = audio
         session.listener = object : dev.cameronpak.muser1.gadget.GadgetSession.Listener {
-            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings(); updateTunnel() }; scope.launch { delay(1500); server.bond() }
+            override fun proved(matched: Boolean) { android.util.Log.i("Gadget", "token proof matched=$matched"); if (matched) { runOnUiThread { screen.refreshSettings(); updateTunnel() }
+                if (dev.cameronpak.muser1.pairing.PhoneLinkBondPolicy.shouldAutoBond(staticBleAddress, androidRpaBonding)) {
+                    scope.launch { delay(1500); server.bond() }
+                } else {
+                    android.util.Log.i("Gadget", "bluetooth: bond skipped (staticPublic=$staticBleAddress, rpaBonding=$androidRpaBonding)")
+                }
                 // The phone link is up: clear a Wi-Fi failure notice, since talking works again.
                 runOnUiThread { if (!connected) { updateStatus("READY"); if (hasConversation) renderConversation() else screen.showIdle() } } } }
             override fun ready() { android.util.Log.i("Gadget", "phone session ready"); runOnUiThread { screen.refreshSettings() } }

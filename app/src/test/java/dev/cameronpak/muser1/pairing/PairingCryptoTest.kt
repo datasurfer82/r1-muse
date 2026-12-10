@@ -20,7 +20,7 @@ class PairingCryptoTest {
     private val mobile = "BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"
     private val device = "BHzyexiNA09-ilI4AwS1GsPAiWnid_IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E"
     private var clock = 0L
-    private fun subject(): PairingCrypto {
+    private fun subject(requirePress: Boolean = false): PairingCrypto {
         val generator = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
         val params = (generator.generateKeyPair().public as ECPublicKey).params
         val bytes = PairingCrypto.decode(device)
@@ -28,7 +28,7 @@ class PairingCryptoTest {
         val key = KeyPair(factory.generatePublic(ECPublicKeySpec(ECPoint(BigInteger(1, bytes.copyOfRange(1, 33)),
             BigInteger(1, bytes.copyOfRange(33, 65))), params)), factory.generatePrivate(ECPrivateKeySpec(BigInteger.TWO, params)))
         return PairingCrypto("hatch-link:02:00:00:00:00:01", "homelink-000001", "02:00:00:00:00:01",
-            now = { clock }, keyPair = { key }, nonce = { (16..31).map(Int::toByte).toByteArray() })
+            requirePress = requirePress, now = { clock }, keyPair = { key }, nonce = { (16..31).map(Int::toByte).toByteArray() })
     }
     private fun hello() = JSONObject().put("version", 5).put("pairing_auth", "none").put("pairing_policy", "confirm_app")
         .put("mobile_pub", mobile).put("mobile_nonce", "AAECAwQFBgcICQoLDA0ODw")
@@ -56,6 +56,29 @@ class PairingCryptoTest {
         val envelope = finished().put("counter", "1").put("ciphertext", PairingCrypto.encode(next.copyOf(next.size - 16)))
             .put("tag", PairingCrypto.encode(next.takeLast(16).toByteArray()))
         assertEquals("wifi_scan", crypto.decrypt(envelope).getString("action"))
+    }
+    @Test fun confirmPressMatchesUpstreamAndRequiresAFreshLocalAction() {
+        val crypto = subject(requirePress = true)
+        val hello = hello().put("pairing_policy", "confirm_press")
+        val ready = crypto.hello(hello)
+        assertEquals("4JPG41T-py33iUwUikEuwGB9fRWtuCVZ487wR9rmf_0", ready.getString("transcript_hash"))
+        assertEquals("9ZhHd6Rbkqedw5ffaHFDBA", ready.getString("session_id"))
+        assertFalse(crypto.confirmPress())
+
+        val first = finished().put("session_id", ready.getString("session_id"))
+            .put("ciphertext", "LO2pD7qlezotlO0Ouabt8DJxV9hOKXgbwZIOrDoxNh-MouF8")
+            .put("tag", "WLUUWnL6UoWRaJ5Wd5jXhw")
+        assertTrue(crypto.confirm(crypto.decrypt(first)))
+        assertFalse(crypto.confirmed)
+        assertTrue(crypto.confirmPress())
+        assertTrue(crypto.confirmed)
+        assertFalse(crypto.confirmPress())
+
+        crypto.hello(hello)
+        assertTrue(crypto.confirm(crypto.decrypt(first)))
+        clock = 60_001
+        assertFalse(crypto.confirmPress())
+        assertFalse(crypto.confirmed)
     }
     @Test fun replayAndTamperDestroySession() {
         for (tamper in listOf(false, true)) {
