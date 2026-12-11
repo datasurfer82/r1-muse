@@ -61,6 +61,37 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 
 ## Installation
 
+### Linux quick start from rabbitOS 2.3.1
+
+Read the [flash guide](docs/install-android.md) for host tools, Rabbit's companion-site unlock,
+and the same-unit backup requirement. With the R1 booted into rabbitOS build
+`20260909.0/2.3.1(135282E)` and connected by USB, run this from the fork checkout.
+Replace the example backup path with your verified backup directory.
+
+```bash
+scripts/r1-muse install --stock-build '20260909.0/2.3.1(135282E)' --backup '/path/to/same-unit-r1OS-2.3.1-backup'
+```
+
+Typing `INSTALL` authorizes the flash and userdata erase. After LineageOS boots, enable USB
+debugging and accept the prompt on the R1. The script sets the display density, checks Bluetooth
+address stability across an adapter restart, installs R1-Muse, and offers optional SDK token import.
+
+**Slot A only for now.** The installer checks the slot in **fastbootd** before it offers
+to write. The earlier bootloader Fastboot screen can report a different slot. If the installer
+stops on B, leave the R1 in fastbootd and run this read-only check from the checkout:
+
+```bash
+scripts/r1-muse inspect-slot
+```
+
+**Help validate slot B:** Open an issue on this fork with your rabbitOS build, how you entered
+fastbootd, and the diagnostic output. A stock R1 that stays on B with snapshot status `none`
+and a nonzero `system_b` is a candidate for further checks. Before enabling B installs, a
+contributor needs to inspect the live `super` metadata for space to grow `system_b`, confirm a
+recovery path with a verified same-unit backup, and validate that LineageOS boots on B.
+See [Diagnose slot B](docs/install-android.md#diagnose-slot-b). Keep backup images, device
+identifiers, and SDK tokens out of the issue.
+
 ### With a Coding Agent
 
 1. Clone this repository.
