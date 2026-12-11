@@ -1,0 +1,414 @@
+#!/usr/bin/env bash
+# Linux preflight and host-side preparation for a patched LineageOS R1 install.
+# The install command records the tested Fastboot sequence and pauses before writes.
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+readonly expected_build='20260909.0/2.3.1(135282E)'
+readonly expected_super_bytes=8792064000
+readonly gsi_patcher="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/patch-r1-ble-public-addr.sh"
+
+die() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+require_cmd() { command -v "$1" >/dev/null || die "Install required command: $1"; }
+usage() {
+  cat <<'USAGE'
+Usage:
+  scripts/r1-muse preflight --stock-build BUILD --backup DIR
+  scripts/r1-muse prepare --work-dir DIR
+  scripts/r1-muse handoff [--usb-port PORT]
+  scripts/r1-muse inspect-slot
+  scripts/r1-muse setup [--serial SERIAL]
+  scripts/r1-muse install --stock-build BUILD --backup DIR [--work-dir DIR] [--usb-port PORT]
+
+preflight  Check the reported stock build, stock USB signature, and backup inventory/checksums.
+prepare    Download, hash-verify, and patch the pinned LineageOS 21 GSI offline.
+handoff    Prompt for Rabbit OS3 unlock and power-off, then verify Fastboot state.
+install    Install patched Lineage and configure Muse after confirmation.
+inspect-slot  Read the current fastbootd slot, snapshot status, and partition sizes.
+setup      Resume on booted Lineage: check BLE, set display density, install Muse, offer token import.
+USAGE
+}
+
+detect_stock_usb_port() {
+  local path vendor product
+  local -a matches=()
+  for path in /sys/bus/usb/devices/*; do
+    [[ -r "$path/idVendor" && -r "$path/idProduct" ]] || continue
+    read -r vendor < "$path/idVendor" || continue
+    read -r product < "$path/idProduct" || continue
+    [[ $vendor:$product == 0e8d:2304 ]] && matches+=("${path##*/}")
+  done
+  ((${#matches[@]} == 1)) || die "Auto-detect expected one stock R1 (0e8d:2304), found ${#matches[@]}. Disconnect other R1s or pass --usb-port."
+  printf '%s\n' "${matches[0]}"
+}
+
+stock_usb() {
+  local path vendor product found=0
+  for path in /sys/bus/usb/devices/*; do
+    [[ -r "$path/idVendor" && -r "$path/idProduct" ]] || continue
+    read -r vendor < "$path/idVendor" || continue
+    read -r product < "$path/idProduct" || continue
+    if [[ $vendor:$product == 0e8d:2304 ]]; then found=$((found + 1)); fi
+  done
+  [[ $found == 1 ]] || die "Expected one booted stock R1 (USB 0e8d:2304); found $found."
+  printf 'Stock R1 USB signature found.\n'
+}
+
+verify_backup() {
+  local dir=$1 file
+  [[ -d $dir && ! -L $dir ]] || die "Backup directory is missing or is a symlink."
+  [[ -f $dir/SHA256SUMS && ! -L $dir/SHA256SUMS ]] || die "Backup must contain SHA256SUMS."
+  [[ -f $dir/super.bin && ! -L $dir/super.bin ]] || die "Backup must contain super.bin."
+  [[ $(stat -c %s "$dir/super.bin") == "$expected_super_bytes" ]] || die "super.bin size does not match the R1 2.3.1 layout."
+  (
+    cd -- "$dir"
+    sha256sum --check --strict SHA256SUMS >/dev/null || die "Backup checksum verification failed."
+  )
+  local -a required=(
+    gpt gpt_backup boot_para para expdb flashinfo logo metadata md_udc
+    frp nvcfg nvdata nvram otp proinfo protect1 protect2 sec1 seccfg super
+  )
+  local part slot
+  for part in boot dtbo gz init_boot lk md1img scp spmfw sspm tee vbmeta vbmeta_system vbmeta_vendor vendor_boot; do
+    for slot in a b; do required+=("${part}_${slot}"); done
+  done
+  for file in "${required[@]}"; do
+    [[ -s $dir/$file.bin && ! -L $dir/$file.bin ]] || die "Backup is missing required partition $file.bin."
+  done
+  printf 'Full partition inventory, manifest, super size, and checksums verified.\n'
+  printf 'Confirm same-unit provenance and that the saved set has a tested restore procedure before any flash.\n'
+}
+
+preflight() {
+  local build='' backup=''
+  while (($#)); do
+    case $1 in
+      --stock-build) (($# >= 2)) || die '--stock-build needs a value'; build=$2; shift 2 ;;
+      --backup) (($# >= 2)) || die '--backup needs a path'; backup=$2; shift 2 ;;
+      *) die "Unknown preflight option: $1" ;;
+    esac
+  done
+  [[ $build == "$expected_build" ]] || die "Expected reported build '$expected_build'; got '${build:-none}'."
+  printf 'Reported stock build matches the pinned rabbitOS 2.3.1 baseline.\n'
+  stock_usb
+  [[ -n $backup ]] || die 'Supply the verified same-unit raw backup directory with --backup.'
+  verify_backup "$backup"
+  printf 'Preflight passed. This is still a read-only check; no device write was performed.\n'
+}
+
+prepare() {
+  local work=''
+  while (($#)); do
+    case $1 in
+      --work-dir) (($# >= 2)) || die '--work-dir needs a path'; work=$2; shift 2 ;;
+      *) die "Unknown prepare option: $1" ;;
+    esac
+  done
+  [[ -n $work ]] || die 'Supply --work-dir.'
+  [[ -x $gsi_patcher ]] || die 'The Lineage BLE patcher is missing or not executable.'
+  mkdir -p -- "$work"
+  work=$(cd -- "$work" && pwd)
+  printf 'Preparing the pinned LineageOS 21 GSI; the R1 will not be contacted.\n'
+  "$gsi_patcher" --download --work-dir "$work" --output "$work/system-ble-public.img"
+}
+
+handoff() {
+  local port='' answer flasher work serial vars slot
+  while (($#)); do
+    case $1 in
+      --usb-port) (($# >= 2)) || die '--usb-port needs a value'; port=$2; shift 2 ;;
+      *) die "Unknown handoff option: $1" ;;
+    esac
+  done
+  if [[ -z $port ]]; then port=$(detect_stock_usb_port); printf 'Detected stock R1 on USB port %s.\n' "$port"; fi
+  [[ $port =~ ^[0-9]+-[0-9]+([.][0-9]+)*$ ]] || die 'Use the Linux USB port, for example 1-1.'
+  [[ -t 0 ]] || die 'Handoff requires an interactive terminal.'
+  command -v fastboot >/dev/null || die 'Install Android platform-tools (fastboot).'
+  flasher=$(type -P r1 || true); [[ -n $flasher ]] || flasher=$HOME/r1
+  [[ -x $flasher ]] || die 'Install r1metal as r1 on PATH or at ~/r1.'
+  printf 'Complete Rabbit OS3 > Settings > R1 > Device modification > Unlock. This CLI will only verify the result.\n'
+  read -r -p 'Have you completed the Rabbit site unlock flow? [y/N] ' answer
+  [[ $answer =~ ^[Yy]$ ]] || die 'Complete the Rabbit site flow first.'
+  read -r -p 'Turn the R1 fully off and unplug USB, then press Enter. ' answer
+  [[ -z $answer ]] || die 'Press Enter on an empty line after power-off.'
+  [[ ! -e /sys/bus/usb/devices/$port ]] || die "USB port $port is still occupied."
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' RETURN
+  timeout --kill-after=3s 90s "$flasher" bootloader --device "$port" >"$work/handoff.log" 2>&1 &
+  local listener=$!
+  for _ in {1..100}; do
+    grep -Fq 'waiting for the R1:' "$work/handoff.log" 2>/dev/null && break
+    kill -0 "$listener" 2>/dev/null || die 'r1metal bootloader listener exited before it was ready.'
+    sleep 0.1
+  done
+  grep -Fq 'waiting for the R1:' "$work/handoff.log" || die 'r1metal listener did not become ready.'
+  printf 'Listener ready. Reconnect the powered-off R1 to port %s.\n' "$port"
+  wait "$listener" || die 'r1metal could not hand the R1 to Fastboot.'
+  local -a devices=()
+  while read -r serial _; do [[ -n $serial ]] && devices+=("$serial"); done < <(fastboot devices)
+  ((${#devices[@]} == 1)) || die 'Expected exactly one Fastboot device.'
+  serial=${devices[0]}
+  vars=$(fastboot -s "$serial" getvar is-userspace 2>&1) || die 'Fastboot mode query failed.'
+  grep -qx 'is-userspace: no' <<<"$vars" || die 'Expected bootloader Fastboot (is-userspace: no).'
+  vars=$(fastboot -s "$serial" getvar unlocked 2>&1) || die 'Could not read bootloader unlock state.'
+  grep -qx 'unlocked: yes' <<<"$vars" || die 'Bootloader is not unlocked; stop here.'
+  slot=$(fastboot -s "$serial" getvar current-slot 2>&1 | sed -n 's/.*current-slot: //p' | tr -d '\r' | head -n1)
+  [[ $slot == a || $slot == b ]] || die 'Could not read a valid active slot.'
+  printf 'Verified one unlocked R1 in bootloader Fastboot on slot %s. No unlock, wipe, or flash was performed.\n' "$slot"
+  printf 'Fastboot handoff complete. Review the install command before starting writes.\n'
+}
+
+# Read a single Fastboot variable. Values may contain spaces.
+fastboot_var() {
+  local fb=$1 serial=$2 key=$3 result value
+  result=$(timeout 5 "$fb" -s "$serial" getvar "$key" 2>&1) || {
+    printf '%s\n' "$result" >&2
+    return 1
+  }
+  value=$(awk -v prefix="$key:" 'index($0, prefix)==1 {
+    v=substr($0,length(prefix)+1); sub(/^[[:space:]]+/, "", v)
+    sub(/[[:space:]]+$/, "", v); print v
+  }' <<<"$result")
+  [[ -n $value && $value != *$'\n'* ]] || return 1
+  printf '%s\n' "$value"
+}
+
+inspect_slot() {
+  (($# == 0)) || die 'Usage: r1-muse inspect-slot'
+  require_cmd fastboot
+  local listing serial slot key value failed=0
+  listing=$(timeout 5 fastboot devices) || die 'Could not list Fastboot devices.'
+  serial=$(awk '$2=="fastboot" || $2=="fastbootd" {print $1}' <<<"$listing")
+  [[ -n $serial && $serial != *$'\n'* ]] || die 'Connect exactly one R1 in fastbootd.'
+  [[ $(fastboot_var fastboot "$serial" is-userspace) == yes ]] ||
+    die 'The diagnostic requires an R1 already in fastbootd.'
+  slot=$(fastboot_var fastboot "$serial" current-slot) || die 'Could not read the active slot.'
+  [[ $slot == a || $slot == b ]] || die "Unexpected active slot: $slot"
+  printf 'Active slot: %s\n' "$slot"
+  for key in snapshot-update-status partition-size:super "is-logical:system_$slot" \
+      partition-size:system_a partition-size:product_a partition-size:vendor_a \
+      partition-size:system_b partition-size:product_b partition-size:vendor_b; do
+    if value=$(fastboot_var fastboot "$serial" "$key"); then
+      printf '%s: %s\n' "$key" "$value"
+    else
+      printf '%s: unavailable\n' "$key"
+      failed=1
+    fi
+  done
+  if [[ $slot == b ]]; then
+    printf 'Slot B writes are disabled. Capture the live super metadata separately before a hardware trial.\n'
+  fi
+  return "$failed"
+}
+
+flash_images() (
+  local system_image=$1 vbmeta_image=$2 backup=$3 answer serial vars slot
+  [[ -f $system_image && ! -L $system_image ]] || die 'Patched system image is missing.'
+  [[ -f $system_image.sha256 && ! -L $system_image.sha256 ]] || die 'Patched image SHA-256 sidecar is missing.'
+  (cd -- "$(dirname -- "$system_image")" && sha256sum --check --strict "$(basename -- "$system_image").sha256") || die 'Patched image checksum failed.'
+  [[ -f $vbmeta_image && ! -L $vbmeta_image ]] || die 'Google GSI vbmeta image is missing.'
+  [[ $(sha256sum "$vbmeta_image" | awk '{print $1}') == f6da5489fd877cb69cf61fa721cfd6d77e530084aefe9b96664f818947ff61f6 ]] || die 'Google GSI vbmeta SHA-256 mismatch.'
+  [[ -n $backup ]] || die 'Supply the same-unit backup with --backup.'
+  verify_backup "$backup"
+  local tools image3 expected_size=3078995968
+  tools=$(mktemp -d)
+  trap 'rm -rf -- "$tools"' EXIT
+  require_cmd unzip
+  curl -fsSL --retry 2 https://dl.google.com/android/repository/platform-tools-latest-linux.zip -o "$tools/tools.zip"
+  unzip -q "$tools/tools.zip" -d "$tools"
+  local fb="$tools/platform-tools/fastboot"
+  [[ -x $fb && -x $tools/platform-tools/mke2fs ]] || die 'Google platform-tools formatter is missing.'
+  [[ $(stat -c %s "$system_image") == "$expected_size" ]] || die 'Unexpected patched image size.'
+  image3="$tools/vbmeta-flags3.img"
+  cp -- "$vbmeta_image" "$image3"
+  printf '\003' | dd of="$image3" bs=1 seek=123 conv=notrunc status=none
+  printf '%s  %s\n' 9967788df8289a62500d9643c5a87002eb5760d2b5e79c0365c69d3382eebad2 "$image3" | sha256sum -c -
+  local -a devices=()
+  while read -r serial _; do [[ -n $serial ]] && devices+=("$serial"); done < <("$fb" devices)
+  ((${#devices[@]} == 1)) || die 'Expected one Fastboot device.'
+  serial=${devices[0]}
+  check_fastboot() {
+    local result
+    result=$(timeout 5 "$fb" -s "$serial" getvar "$1" 2>&1) &&
+      grep -Fxiq "$1: $2" <<<"$result" || die "Expected $1=$2. Fastboot returned: $result"
+  }
+  wait_fastboot() {
+    local result
+    for _ in {1..45}; do
+      if result=$(timeout 2 "$fb" -s "$serial" getvar is-userspace 2>&1) &&
+        grep -Fxq "is-userspace: $1" <<<"$result"; then return; fi
+      sleep 1
+    done
+    die "Timed out waiting for Fastboot is-userspace=$1."
+  }
+  check_fastboot product k65v1_64_bsp
+  check_fastboot unlocked yes
+  check_fastboot is-userspace no
+  # Some host versions wait for USB after the reboot request. Verify mode independently.
+  timeout 15 "$fb" -s "$serial" reboot fastboot || [[ $? == 124 ]]
+  wait_fastboot yes
+  slot=$(fastboot_var "$fb" "$serial" current-slot) || die 'Could not read the fastbootd slot.'
+  case $slot in
+    a) ;;
+    b) die 'Fastbootd stayed on slot B. B writes are disabled pending hardware validation. Run scripts/r1-muse inspect-slot from the repository for read-only diagnostics.' ;;
+    *) die "Unexpected fastbootd slot: $slot" ;;
+  esac
+  check_fastboot snapshot-update-status none
+  check_fastboot is-logical:system_a yes
+  check_fastboot partition-size:super 0x20C0C4000
+  check_fastboot partition-size:system_a 0x5E793000
+  check_fastboot partition-size:product_a 0xB2F6000
+  check_fastboot partition-size:vendor_a 0x151C3000
+  check_fastboot partition-size:system_b 0x0
+  check_fastboot partition-size:product_b 0x0
+  check_fastboot partition-size:vendor_b 0x0
+  printf 'Slot A: resize and flash system_a, flash vbmeta_a, then erase and format userdata.\n'
+  printf 'Confirm you have this R1’s backup and a recovery plan.\n'
+  read -r -p 'Type INSTALL to continue: ' answer
+  [[ $answer == INSTALL ]] || die 'Installation canceled.'
+  check_fastboot is-userspace yes
+  check_fastboot current-slot a
+  check_fastboot snapshot-update-status none
+  local completed='' pending='resize system_a'
+  trap 'if [[ -n $pending || -n $completed ]]; then
+    printf "Install stopped. Completed: %s. Unconfirmed operation: %s. Consult the stock recovery guide.\n" "${completed:-none}" "${pending:-none}" >&2
+  fi; rm -rf -- "$tools"' EXIT
+  "$fb" -s "$serial" resize-logical-partition system_a "$expected_size"
+  completed='resized system_a'
+  pending=''
+  check_fastboot partition-size:system_a 0xB785C000
+  check_fastboot current-slot a
+  pending='flash system_a'
+  "$fb" -s "$serial" -S 100M flash system_a "$system_image"
+  completed+=', flashed system_a'
+  pending=''
+  check_fastboot partition-size:system_a 0xB785C000
+  check_fastboot current-slot a
+  timeout 15 "$fb" -s "$serial" reboot bootloader || [[ $? == 124 ]]
+  wait_fastboot no
+  check_fastboot current-slot a
+  check_fastboot unlocked yes
+  check_fastboot current-slot a
+  pending='flash vbmeta_a'
+  "$fb" -s "$serial" flash vbmeta_a "$image3"
+  completed+=', flashed vbmeta_a'
+  pending=''
+  check_fastboot current-slot a
+  pending='erase userdata'
+  "$fb" -s "$serial" erase userdata
+  completed+=', erased userdata'
+  pending=''
+  check_fastboot current-slot a
+  pending='format userdata'
+  "$fb" -s "$serial" format:ext4 userdata
+  completed+=', formatted userdata'
+  pending=''
+  check_fastboot current-slot a
+  "$fb" -s "$serial" reboot
+  trap 'rm -rf -- "$tools"' EXIT
+  printf 'Finish Android setup, enable USB debugging, and accept the USB prompt.\n'
+  read -r -p 'Press Enter once USB debugging is authorized. ' answer
+  setup_android --serial "$serial"
+)
+
+setup_android() {
+  local serial='' answer root before after state
+  root=$(dirname -- "$gsi_patcher")
+  if (($#)); then
+    [[ $# == 2 && $1 == --serial && -n $2 ]] || die 'Usage: r1-muse setup [--serial SERIAL]'
+    serial=$2
+  fi
+  require_cmd adb
+  if [[ -z $serial ]]; then
+    serial=$(adb devices | awk '$2=="device" {print $1}')
+    [[ -n $serial && $serial != *$'\n'* ]] || die 'Connect exactly one authorized R1 or supply --serial.'
+  fi
+  local ANDROID_SERIAL=$serial
+  export ANDROID_SERIAL
+  [[ $(adb get-state) == device ]] || die 'Authorize USB debugging and rerun setup.'
+  [[ $(adb shell getprop sys.boot_completed) == 1 &&
+     $(adb shell getprop ro.boot.slot_suffix) == _a &&
+     $(adb shell getprop ro.lineage.version) == 21.0-20250621-UNOFFICIAL-arm64_bgN ]] ||
+    die 'Expected the pinned LineageOS build fully booted on slot A.'
+  [[ $(adb shell wm size) == *'Physical size: 480x640'* ]] || die 'Unexpected display size.'
+  adb shell wm density 200
+  adb shell wm density | grep -Fx 'Override density: 200'
+  [[ $(adb shell getprop bluetooth.core.gap.le.privacy.enabled) == false ]] ||
+    die 'BLE privacy property does not match the patch.'
+  bluetooth_field() { adb shell dumpsys bluetooth_manager | awk -v key="$1:" '$1==key && !seen++ {print $2}'; }
+  wait_bluetooth() {
+    for _ in {1..20}; do
+      [[ $(bluetooth_field state) == "$1" ]] && return 0
+      sleep 1
+    done
+    return 1
+  }
+  state=$(bluetooth_field state)
+  if [[ $state != ON ]]; then adb shell svc bluetooth enable; wait_bluetooth ON || die 'Bluetooth did not turn on.'; fi
+  before=$(bluetooth_field address)
+  [[ $before =~ ^([[:xdigit:]]{2}:){5}[[:xdigit:]]{2}$ && $before != 02:00:00:00:00:00 && $before != 00:00:00:00:00:00 ]] ||
+    die 'No usable Bluetooth adapter address reported.'
+  adb shell svc bluetooth disable
+  if ! wait_bluetooth OFF; then adb shell svc bluetooth enable; die 'Could not confirm Bluetooth turned off.'; fi
+  adb shell svc bluetooth enable
+  wait_bluetooth ON || die 'Could not confirm Bluetooth restarted.'
+  after=$(bluetooth_field address)
+  [[ $before == "$after" ]] || die 'Bluetooth adapter address changed after restart.'
+  printf 'BLE privacy disabled and adapter address stable across restart. Phone-side advertising still needs validation.\n'
+  bash "$root/install.sh"
+  answer=''
+  read -r -p 'Import a Muse Gadgets SDK token over USB now? [y/N] ' answer || true
+  case $answer in
+    [Yy]|[Yy][Ee][Ss])
+      printf 'Create a token at https://gadgets.muse.ai/settings/sdk-tokens and paste it only at the hidden prompt.\n'
+      bash "$root/import-token.sh"
+      ;;
+    *) printf 'Token import skipped. Run scripts/import-token.sh in your terminal when ready.\n' ;;
+  esac
+}
+
+install() {
+  local build='' backup='' work='/tmp/r1-lineage-prep' port='' vbmeta_image
+  while (($#)); do
+    case $1 in
+      --stock-build) (($# >= 2)) || die '--stock-build needs a value'; build=$2; shift 2 ;;
+      --backup) (($# >= 2)) || die '--backup needs a path'; backup=$2; shift 2 ;;
+      --work-dir) (($# >= 2)) || die '--work-dir needs a path'; work=$2; shift 2 ;;
+      --usb-port) (($# >= 2)) || die '--usb-port needs a value'; port=$2; shift 2 ;;
+      *) die "Unknown install option: $1" ;;
+    esac
+  done
+  [[ -n $build && -n $backup ]] || die 'Supply --stock-build and --backup.'
+  preflight --stock-build "$build" --backup "$backup"
+  prepare --work-dir "$work"
+  mkdir -p -- "$work"
+  work=$(cd -- "$work" && pwd)
+  vbmeta_image="$work/google-gsi-vbmeta.img"
+  if [[ ! -f $vbmeta_image || $(sha256sum "$vbmeta_image" | awk '{print $1}') != f6da5489fd877cb69cf61fa721cfd6d77e530084aefe9b96664f818947ff61f6 ]]; then
+    require_cmd curl
+    printf 'Downloading Google GSI vbmeta image.\n'
+    curl -fL --retry 2 -o "$vbmeta_image" 'https://dl.google.com/developers/android/qt/images/gsi/vbmeta.img'
+  fi
+  [[ $(sha256sum "$vbmeta_image" | awk '{print $1}') == f6da5489fd877cb69cf61fa721cfd6d77e530084aefe9b96664f818947ff61f6 ]] || die 'Google GSI vbmeta SHA-256 mismatch.'
+  if [[ -n $port ]]; then
+    handoff --usb-port "$port"
+  else
+    handoff
+  fi
+  flash_images "$work/system-ble-public.img" "$vbmeta_image" "$backup"
+}
+
+[[ $(uname -s) == Linux ]] || die 'This CLI currently targets Linux.'
+(($#)) || { usage; exit 2; }
+command=$1; shift
+case $command in
+  preflight) preflight "$@" ;;
+  prepare) prepare "$@" ;;
+  handoff) handoff "$@" ;;
+  inspect-slot) inspect_slot "$@" ;;
+  install) install "$@" ;;
+  setup) setup_android "$@" ;;
+  --help|-h) usage ;;
+  *) die "Unknown command: $command" ;;
+esac

@@ -15,85 +15,79 @@ Replaces rabbitOS on a Rabbit R1 with LineageOS 21 (Android 14). The procedure i
 ## Requirements
 
 - USB data cable.
-- `adb` and `fastboot`.
+- `fastboot`, `curl`, `mke2fs` (from e2fsprogs), and r1metal installed as `r1` on `PATH` or at `~/r1`.
+- `adb` for post-install setup.
 - About 15 GB of free disk space.
 
-## 1. Unlock the Bootloader and Back Up
+## 1. Enable Developer Mode, Unlock, and Back Up
 
-Use [r1_escape](https://github.com/RabbitHoleEscapeR1/r1_escape) and
-[mtkclient](https://github.com/bkerler/mtkclient). Read both projects' current instructions; the procedure
-has changed between firmware versions.
+Ask the owner to use Rabbit's [OS3 companion site](https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1)
+for developer mode and bootloader unlock. The R1 must be linked, powered on, and online. In OS3, open
+**Settings → R1**, request developer mode, review Rabbit's warranty warning, then use
+**Device modification → Unlock**. Rabbit says enabling developer mode permanently voids the warranty
+and that Rabbit Support will not assist with unlocking or third-party images.
 
-Observed on a unit running rabbitOS v2.3.1, from macOS, December 2026:
+Do not use r1_escape or mtkclient in this workflow. After the owner completes the site flow, use the
+r1metal bootloader handoff and verify `fastboot getvar unlocked` reports `yes`. If it does not, stop
+and return the R1 to rabbitOS; do not attempt a low-level unlock or edit security partitions.
 
-- `r1.sh` in r1_escape is for Linux. On macOS the steps were run by hand with mtkclient.
-- mtkclient on macOS: run it from a Python virtual environment as `python mtk.py`, without sudo. It wants a
-  FUSE module; a stub `mfusepy` module in the environment was enough, macFUSE was not needed.
-- Booted into rabbitOS, the R1 shows on USB as vendor `0x0E8D`, product `0x2304`, and offers no adb.
-- **Back up first:** read every partition with mtkclient (47 partitions, about 9 GB without userdata) and
-  record checksums. Check the dump before going on.
-- On v2.3.1 the plain r1_escape route ended in a dm-verity screen for others. What worked here: unlock
-  `seccfg` with mtkclient (`da seccfg unlock`), and set the flags byte (offset 123) of `vbmeta`,
-  `vbmeta_system` and `vbmeta_vendor` to 3, reading each back to confirm.
-- After an mtkclient session the R1 can stay in download mode on battery. Replugging does not reset it;
-  hold the side button for 15 seconds.
-- `fastboot reboot fastboot` reset the slot data on this unit and it moved from slot B to slot A. Check the
-  slot again after every reboot.
+Before any image write, require a verified same-unit raw backup and a known restore procedure. This
+repository does not create or restore raw partition backups. Never substitute another unit's dump.
 
-## 2. Download the System Image
+## One-Command Linux Installer
 
-The tested system is LineageOS 21 (Android 14), build `lineage-21.0-20250621-UNOFFICIAL-arm64_bgN`. It is the
-tested build, not the newest.
+Start with the R1 booted into stock rabbitOS and connected over USB. From the repository root:
 
-```sh
-curl -fL --retry 2 -o lineage.img.gz \
- 'https://downloads.sourceforge.net/project/andyyan-gsi/lineage-21-td/lineage-21.0-20250621-UNOFFICIAL-arm64_bgN-signed.img.gz'
-echo '2ad81102b6902737c182d791f0f88c0c1e31aa11e7f7d0c3e3864c49b04a4aa6  lineage.img.gz' | shasum -a 256 -c -
-gzip -t lineage.img.gz
-gzip -dc lineage.img.gz > lineage.img
-curl -fL -o google-gsi-vbmeta.img 'https://dl.google.com/developers/android/qt/images/gsi/vbmeta.img'
-echo 'f6da5489fd877cb69cf61fa721cfd6d77e530084aefe9b96664f818947ff61f6  google-gsi-vbmeta.img' | shasum -a 256 -c -
+```bash
+scripts/r1-muse install --stock-build '20260909.0/2.3.1(135282E)' --backup '/path/to/same-unit-r1OS-2.3.1-backup'
 ```
 
-Stop if any check fails. The hashes were recorded during one install. They are not publisher signatures.
+The Bash CLI checks the backup, prepares the pinned LineageOS image and BLE patch, detects the
+USB port, and guides the Rabbit unlock and powered-off USB reconnect. It enters fastbootd and checks
+for slot A, no pending OTA snapshots, and the tested partition sizes before asking you to type `INSTALL`.
+It grows and flashes `system_a`, returns to bootloader Fastboot, verifies slot A again, and flashes
+the checksum-checked `0x3` image to `vbmeta_a`. It erases and formats only userdata with Google's
+paired Fastboot and Android `mke2fs`, then reboots. The host needs Bash, `adb`, `fastboot`, `curl`,
+`unzip`, and the offline patcher's dependencies.
 
-## 3. Verify Mode and Slot, Then Flash
+Finish Android setup, enable USB debugging, and authorize the computer. The CLI checks boot completion,
+the pinned LineageOS build, and slot A. It sets display density to 200 dpi, checks the BLE privacy
+property, and confirms the reported adapter address survives a Bluetooth restart. It then runs the
+Muse app installer and offers optional USB token import. Press Enter at the token prompt to skip.
+Phone pairing and the side-button key map are described in [Setup](setup.md).
 
-```sh
-fastboot devices
-fastboot getvar unlocked
-fastboot getvar current-slot
-fastboot reboot fastboot
-fastboot getvar is-userspace
-fastboot getvar current-slot
-fastboot getvar is-logical:system_a
+If Android setup was interrupted, resume from the repository root:
+
+```bash
+scripts/r1-muse setup
 ```
 
-**Go on only if:** one device, bootloader unlocked, `is-userspace: yes`, `system_a` is logical, and the slot is
-`a` every time you ask. If anything differs, stop. This guide does not cover slot B.
+The sequence booted on one R1 starting from the reported rabbitOS build above. Slot B installs,
+stock restoration from the captured backup, and stability of the on-air BLE address remain
+unverified. The CLI checks reported logical partition sizes against the tested layout. The
+read-only preloader comparison of the full live allocation map was performed separately.
 
-From bootloader fastboot (`fastboot reboot bootloader`):
+## Diagnose slot B
 
-```sh
-fastboot flash vbmeta_a google-gsi-vbmeta.img
-fastboot reboot fastboot
-fastboot getvar is-userspace      # must be yes
-fastboot getvar current-slot      # must be a
-fastboot -S 100M flash system_a lineage.img
-```
+If fastbootd stays on B, the installer stops before the write prompt. Leave the R1 in fastbootd
+and run `scripts/r1-muse inspect-slot`. It reads the slot, snapshot state, and partition sizes.
+A pending snapshot, a zero-sized `system_b`, or an unknown layout blocks a B trial. The
+diagnostic cannot measure free extents or group limits. Capture and inspect the live
+`super` metadata separately before using this device for a B trial.
 
-Every write must end in `OKAY`. A `FAILED` is a stop condition. Do not delete other partitions to make room.
+Record the same-unit backup and verify its checksums. The recovery path that booted on the test
+R1 was r1metal stock restore with RabbitOS v0.8.293, followed by the OTA to 2.3.1. That restore
+erases userdata. Direct restoration of the 2.3.1 backup remains unverified.
 
-**The next command erases all user data for good.** Confirm the slot once more:
+## Pinned Image Details
 
-```sh
-fastboot reboot bootloader
-fastboot getvar current-slot      # must be a
-fastboot -w
-fastboot reboot
-```
+The installer uses LineageOS 21 (Android 14), build `lineage-21.0-20250621-UNOFFICIAL-arm64_bgN`.
+This is the tested archive, not the newest build. Its recorded SHA-256 is
+`2ad81102b6902737c182d791f0f88c0c1e31aa11e7f7d0c3e3864c49b04a4aa6`. Google GSI vbmeta is checked
+against `f6da5489fd877cb69cf61fa721cfd6d77e530084aefe9b96664f818947ff61f6`. These hashes were recorded
+during one install; they are not publisher signatures. The installer verifies both before writes.
 
-## 4. First Boot
+## After First Boot
 
 Wait for Android's setup. Join Wi-Fi. Then switch on Developer options (Settings > About > tap Build number
 seven times) and USB debugging, plug in, and accept the prompt on the R1.
@@ -112,4 +106,4 @@ Continue with [Setup](setup.md).
   Flashing older boot or vbmeta images again is not a fix.
 - **Cannot reach fastbootd:** a bootloader screen that says FASTBOOT is not fastbootd. `is-userspace` must say yes.
 - **Nothing on USB:** try another cable and port, and close any browser tab that uses WebUSB.
-- **Back to stock:** write your own backup back with mtkclient.
+- **Back to stock:** use only the verified same-unit restore procedure for the backup you made. This repository does not provide a raw-partition restore command.
