@@ -1684,7 +1684,7 @@ class MainActivity : MuseActivity() {
         NetworkStatusView.viaPhone = { connected && connection?.viaTunnel == true }
         ControlTray.linkKind = { if (connected && connection?.viaTunnel == true) 2 else if (ownNetwork()) 1 else if (gadgetReady) 2 else 0 }
         resumePhoneLink()
-        if (::screen.isInitialized) { lockJob?.cancel(); screen.setLocked(false); screen.music.start(); watchClock()
+        if (::screen.isInitialized) { screen.restVideo(false); lockJob?.cancel(); screen.setLocked(false); screen.music.start(); watchClock()
             if (bluetoothPage.view.isAttachedToWindow) bluetoothPage.start() }
         if (::screen.isInitialized && wokeFromStop) { wokeFromStop = false; screen.postDelayed({ screen.wake() }, 400) }
         stayAwake()
@@ -2680,6 +2680,9 @@ class MainActivity : MuseActivity() {
     }
     override fun onStop() {
         wokeFromStop = true
+        // Nothing is seen from here on. A clip left looping keeps the video hardware busy, and that alone stops
+        // the device from sleeping (the kernel names mdp_lock as what aborted every suspend).
+        if (::screen.isInitialized) screen.restVideo(true)
         settingsDialog?.dismiss()
         quickDialog?.dismiss()
         composer?.dismiss()
