@@ -219,6 +219,9 @@ class MainActivity : MuseActivity() {
         }, { screen.hideOverlay() }, "Apps"))
     }
     private fun openBluetooth() { screen.showOverlay(bluetoothPage.view); bluetoothPage.start() }
+    /** How long after a turn here a reply typed elsewhere still counts as a follow-up and is spoken (Settings > Device). */
+    private fun followUpWindowMinutes() = getSharedPreferences("reply_options", MODE_PRIVATE).getInt("followup_window", 15)
+    private fun followUpWindowLabel() = if (followUpWindowMinutes() == 2) "2 mins" else "15 mins"
     private fun screenTimeoutLabel() = when (val s = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout", 120)) {
         0 -> "Never"; 30 -> "30 secs"; 60 -> "1 min"; 120 -> "2 mins"; else -> "${s / 60} mins" }
     private var lockJob: Job? = null
@@ -584,6 +587,9 @@ class MainActivity : MuseActivity() {
                 val ui = getSharedPreferences("gadget_ui", MODE_PRIVATE)
                 listOf(
                     SettingsRow("Device", "Sound", { when (voiceMode) { 1 -> "Own only"; 2 -> "Silent"; else -> "All" } }) { quietButton.performClick() },
+                    SettingsRow("Device", "Follow-up window", { followUpWindowLabel() }) {
+                        val steps = intArrayOf(15, 2); val at = steps.indexOf(followUpWindowMinutes())
+                        getSharedPreferences("reply_options", MODE_PRIVATE).edit().putInt("followup_window", steps[(at + 1).mod(steps.size)]).apply() },
                     SettingsRow("Device", "Wi-Fi and system") { leftForCamera = true; startActivity(Intent(Settings.ACTION_SETTINGS)) },
                     SettingsRow("Appearance", "Theme", { if (AvatarSync.chosenColor(this) == null) "Muse's colour" else "Custom" }) {
                         screen.showOverlay(ThemePicker(this, AvatarSync.ownColor(this), AvatarSync.chosenColor(this)) { picked ->
@@ -1191,7 +1197,7 @@ class MainActivity : MuseActivity() {
     private fun receiveOutside(id: String, text: String, answersNothing: Boolean, afterWake: Boolean = false) {
         // Muse often answers "one sec", which ends the turn, then sends the real answer half a minute later as a
         // message of its own. Soon after a question asked here, that is news for the owner too: show and speak it.
-        val followUp = !answersNothing && lastOwnTurnAt != 0L && android.os.SystemClock.elapsedRealtime() - lastOwnTurnAt < 15 * 60_000
+        val followUp = !answersNothing && lastOwnTurnAt != 0L && android.os.SystemClock.elapsedRealtime() - lastOwnTurnAt < followUpWindowMinutes() * 60_000
         // What is said on a call also arrives here as messages. They are kept as the call's written record, without the fuss of news.
         val unprompted = (answersNothing || followUp) && !callVoice
         // Screen dark: light it first, and show the message once the Muse is back on screen
