@@ -100,7 +100,7 @@ export function createR1() {
     pen.fillStyle = back; pen.fillRect(0, 0, w, h);
     pen.fillStyle = '#d6d8df'; pen.font = mono; pen.textBaseline = 'middle';
     pen.textAlign = 'left'; pen.fillText(shown.left, 30, 44); pen.textAlign = 'right'; pen.fillText(shown.right, w - 30, 44);
-    if (shown.look === 'muse') return muse(pen, w, h, time);
+    if (shown.look === 'muse') return muse(pen, w, h);
     const cx = w / 2, cy = 230, r = 72, ok = shown.look === 'ok';
     pen.lineWidth = 6; pen.lineCap = 'round';
     if (shown.look === 'dash') { pen.setLineDash([9, 9]); pen.lineWidth = 3; pen.strokeStyle = '#ff6a1a'; pen.lineDashOffset = -time / 90; pen.beginPath(); pen.arc(cx, cy, r, 0, 7); pen.stroke(); pen.setLineDash([]); }
@@ -115,53 +115,14 @@ export function createR1() {
     picture.needsUpdate = true;
   }
 
-  /** A Muse on the screen: our own fluffy character, drawn here. The fur is drawn once, then it breathes, blinks and looks about. */
-  let plush = null;
-  function coat() {
-    const sheet = Object.assign(document.createElement('canvas'), { width: 420, height: 470 }), pen = sheet.getContext('2d');
-    let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const cx = 210, shape = () => { pen.beginPath(); pen.moveTo(58, 470); pen.bezierCurveTo(34, 300, 50, 50, cx, 50); pen.bezierCurveTo(370, 50, 386, 300, 362, 470); pen.closePath(); };
-    const tuft = (x, y, angle, length, shade, width) => { pen.strokeStyle = shade; pen.lineWidth = width; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length); pen.stroke(); };
-    pen.lineCap = 'round';
-    const body = pen.createRadialGradient(cx - 70, 170, 20, cx, 300, 330); body.addColorStop(0, '#fffaf0'); body.addColorStop(.45, '#f1dfc3'); body.addColorStop(1, '#b08f66');
-    pen.fillStyle = body; shape(); pen.fill();
-    pen.save(); shape(); pen.clip(); // fur inside the body: short strokes that follow the light
-    for (let i = 0; i < 4200; i++) { const x = 30 + random() * 360, y = 60 + random() * 410, light = 1 - Math.hypot(x - 140, y - 170) / 420;
-      tuft(x, y, Math.PI / 2 + (x - cx) / 260 + (random() - .5) * .9, 3 + random() * 5, `rgba(${light > .5 ? '255,252,244' : '140,104,64'},${.08 + random() * .13})`, 1.3); }
-    pen.restore();
-    for (let i = 0; i < 1100; i++) { // a soft, fuzzy edge
-      const t = random(), up = t < .5, k = up ? t * 2 : (t - .5) * 2, side = up ? -1 : 1, u = 1 - k;
-      const px = (side < 0 ? [58, 34, 50, cx] : [362, 386, 370, cx]), py = [470, 300, 50, 50];
-      const x = u * u * u * px[0] + 3 * u * u * k * px[1] + 3 * u * k * k * px[2] + k * k * k * px[3], y = u * u * u * py[0] + 3 * u * u * k * py[1] + 3 * u * k * k * py[2] + k * k * k * py[3];
-      tuft(x, y, Math.atan2(y - 300, x - cx) + (random() - .5) * 1.1, 3 + random() * 5, random() > .5 ? '#f7ead2' : '#d3b991', 1.4);
+  /** A Muse on the screen: a real avatar clip, shown the way the app shows it (full height, sides cropped). */
+  const clip = Object.assign(document.createElement('video'), { src: 'avatar-idle.mp4', muted: true, loop: true, playsInline: true, preload: 'auto' });
+  function muse(pen, w, h) {
+    if (clip.paused) clip.play().catch(() => {});
+    if (clip.readyState >= 2) {
+      const wide = clip.videoHeight * w / h;
+      pen.drawImage(clip, (clip.videoWidth - wide) / 2, 0, wide, clip.videoHeight, 0, 0, w, h);
     }
-    const face = pen.createRadialGradient(cx - 30, 172, 10, cx, 196, 150); face.addColorStop(0, '#fff3ea'); face.addColorStop(.75, '#fbdfcf'); face.addColorStop(1, '#eec3ad');
-    pen.shadowColor = 'rgba(110,70,30,.6)'; pen.shadowBlur = 22; pen.fillStyle = face; pen.beginPath(); pen.ellipse(cx, 196, 116, 88, 0, 0, 7); pen.fill(); pen.shadowBlur = 0;
-    for (let i = 0; i < 320; i++) { const turn = random() * 7; tuft(cx + Math.cos(turn) * 118, 196 + Math.sin(turn) * 90, turn + Math.PI + (random() - .5) * 1, 3 + random() * 5, random() > .5 ? '#fbf0dc' : '#dcc29c', 1.7); }
-    for (const side of [-1, 1]) { // small arms
-      const arm = pen.createRadialGradient(cx + side * 146 - 8, 372, 6, cx + side * 146, 392, 62); arm.addColorStop(0, '#fff6e6'); arm.addColorStop(1, '#bc9b70');
-      pen.fillStyle = arm; pen.beginPath(); pen.ellipse(cx + side * 146, 400, 27, 62, side * .16, 0, 7); pen.fill();
-      for (let i = 0; i < 110; i++) { const turn = random() * 7; tuft(cx + side * 146 + Math.cos(turn) * 26, 400 + Math.sin(turn) * 60, turn, 3 + random() * 4, '#e6d1ad', 1.5); }
-    }
-    return sheet;
-  }
-  function muse(pen, w, h, time) {
-    plush ||= coat();
-    const glow = pen.createRadialGradient(w / 2, h * .7, 30, w / 2, h * .7, h * .62); glow.addColorStop(0, 'rgba(255,150,70,.34)'); glow.addColorStop(1, 'rgba(20,16,32,0)');
-    pen.fillStyle = glow; pen.fillRect(0, 0, w, h);
-    const breath = Math.sin(time / 950), sway = Math.sin(time / 2700) * .018, cx = w / 2, foot = h + 14;
-    pen.save(); pen.translate(cx, foot); pen.rotate(sway); pen.scale(1 - breath * .012, 1 + breath * .018); pen.translate(-210, -470);
-    pen.drawImage(plush, 0, 0);
-    const look = Math.sin(time / 2100) * 6, lift = Math.sin(time / 3300) * 2, eyeY = 192 + lift, blink = time % 4300 < 140 ? .1 : 1, glad = time % 9000 > 7600;
-    for (const side of [-1, 1]) { pen.fillStyle = 'rgba(255,128,150,.38)'; pen.beginPath(); pen.ellipse(210 + side * 80 + look * .4, eyeY + 26, 20, 12, 0, 0, 7); pen.fill(); }
-    for (const side of [-1, 1]) {
-      const x = 210 + side * 52 + look;
-      if (glad) { pen.strokeStyle = '#17131f'; pen.lineWidth = 4.5; pen.lineCap = 'round'; pen.beginPath(); pen.arc(x, eyeY + 5, 10, Math.PI * 1.15, Math.PI * 1.85); pen.stroke(); continue; }
-      pen.fillStyle = '#17131f'; pen.beginPath(); pen.ellipse(x, eyeY, 10.5, 12 * blink, 0, 0, 7); pen.fill();
-      if (blink === 1) { pen.fillStyle = '#fff'; pen.beginPath(); pen.arc(x - 3.5, eyeY - 4.5, 3.6, 0, 7); pen.fill(); pen.fillStyle = 'rgba(255,255,255,.6)'; pen.beginPath(); pen.arc(x + 3.5, eyeY + 4.5, 1.7, 0, 7); pen.fill(); }
-    }
-    pen.strokeStyle = '#17131f'; pen.lineWidth = 4; pen.lineCap = 'round'; pen.beginPath(); pen.arc(210 + look, eyeY + 12, glad ? 17 : 12, .2 * Math.PI, .8 * Math.PI); pen.stroke();
-    pen.restore();
     picture.needsUpdate = true;
   }
 
