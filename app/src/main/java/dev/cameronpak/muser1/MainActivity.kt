@@ -89,6 +89,8 @@ class MainActivity : MuseActivity() {
     /** Muse turned this pairing down (the owner removed the gadget). A new token then opens pairing again. */
     private var pairingRefused = false
     private var freshTokenWaiting = false
+    /** A new token came in and pairing has not had its turn on a visible screen yet. Kept across stops, so a locked or dark screen does not lose it. */
+    private var pairWhenSeen = false
     private var repairPairingRequested = false
     private var pairingWindow: Job? = null
     private var turnTimeout: Job? = null
@@ -1756,6 +1758,7 @@ class MainActivity : MuseActivity() {
             // A token that has just arrived opens pairing by itself, so the owner goes straight to the phone.
             val freshToken = java.io.File(filesDir, "pending-sdk-token").exists()
             store.importPendingToken()
+            if (freshToken && store.sdkToken() != null && store.credentials() == null) pairWhenSeen = true
             if (freshToken && store.credentials() != null && !pairingRefused) freshTokenWaiting = true
             store.importPendingElevenLabs()
             if (store.credentials() == null) {
@@ -1763,7 +1766,7 @@ class MainActivity : MuseActivity() {
                 if (hasConversation) renderConversation()
                 else screen.showNotice(if (store.sdkToken() == null) "SDK token needed.\nThen pair with Muse on your phone."
                     else "Hold the empty background, choose Pair with Muse, then add a gadget on your phone.")
-                if (freshToken && store.sdkToken() != null || pairingRequested && getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) startPairing()
+                if (pairWhenSeen || pairingRequested && getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.isEnabled) startPairing()
             } else if (freshToken && pairingRefused) { freshTokenWaiting = false; disconnect(); repairPairingRequested = true; startPairing() }
             else if(pairingRequested && repairPairingRequested) startPairing()
             else if (connection == null && !repairPairingRequested) connect()
@@ -1843,12 +1846,12 @@ class MainActivity : MuseActivity() {
         pairingWindow?.cancel()
         pairing?.close()
         pairing = PairingServer(this, store.identity, store::sdkToken, { credentials ->
-            try { store.save(credentials); runOnUiThread { repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;screen.clearNotice();disconnect();connect() }; true } catch (_: Exception) { false }
+            try { store.save(credentials); runOnUiThread { repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;pairWhenSeen=false;screen.clearNotice();disconnect();connect() }; true } catch (_: Exception) { false }
         }, { value -> runOnUiThread { updateStatus(value.replace('_', ' ').uppercase()) } })
         if (pairing!!.start()) {
             pairingRequested = false
             screen.showNotice("In Muse on your phone, add a gadget.\n\nChoose ${store.identity.bleName}.\n\nThis r1 uses its current Wi-Fi connection.")
-            pairingWindow = scope.launch { delay(120_000); if (store.credentials() == null || repairPairingRequested) { pairing?.close(); pairing = null;repairPairingRequested=false; updateStatus("PAIRING CLOSED")
+            pairingWindow = scope.launch { delay(120_000); if (store.credentials() == null || repairPairingRequested) { pairing?.close(); pairing = null;repairPairingRequested=false;pairWhenSeen=false; updateStatus("PAIRING CLOSED")
                 if (store.credentials() == null) screen.showNotice("Pairing closed.\n\nHold the empty background and choose Pair with Muse to open it again.") } }
         }
     }

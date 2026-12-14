@@ -140,9 +140,9 @@ async function check() {
     if (state.demo) await wait(350);
     mark(name, names[name] || name, got === wanted, name + ': ' + (got ?? 'no answer'));
   }
-  // The install goes to whichever slot the R1 starts from, so the parts that already start it are left alone.
+  // Either slot will do. The slot that gets installed is read again once the R1 is in fastbootd.
   state.slot = await getvar('current-slot');
-  mark('slot', 'Active slot found', state.slot === 'a' || state.slot === 'b', 'installing to slot ' + String(state.slot ?? 'unknown').toUpperCase());
+  mark('slot', 'Active slot found', state.slot === 'a' || state.slot === 'b', 'slot ' + String(state.slot ?? 'unknown').toUpperCase() + ' now; the install follows the R1 if it changes');
   $('locked-help').hidden = state.checks.unlocked !== false;
   mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
 }
@@ -182,18 +182,20 @@ $('restart').onclick = () => location.reload();
 
 /** Waits for the R1 to come back after a restart. A new USB identity needs one click from the person. */
 async function reconnect(userspace) {
+  let picked = null; // the device the person chose; it is used as it is, never opened a second time
   for (let tries = 0; ; tries++) {
     await wait(2000);
-    const link = await Fastboot.known(text => log('R1', text));
+    const link = picked || await Fastboot.known(text => log('R1', text));
+    picked = null;
     if (link) {
-      if (await link.getvar('is-userspace') === userspace) { state.link = link; $('again').hidden = true; return; }
+      if (await link.getvar('is-userspace').catch(() => null) === userspace) { state.link = link; $('again').hidden = true; $('again-go').onclick = null; return; }
       await link.close();
     }
-    if (tries === 8) {
+    if (tries === 12) { // about 25 seconds: an R1 that Chrome already knows comes back before this
       $('again').hidden = false;
       log('INFO', 'The R1 restarted. Chrome needs you to choose it again: use the button above.');
       toast('Your turn: choose the R1 in Chrome again');
-      $('again-go').onclick = async () => { try { (await Fastboot.request(text => log('R1', text))).close(); } catch (_) { /* cancelled */ } };
+      $('again-go').onclick = async () => { try { picked = await Fastboot.request(text => log('R1', text)); } catch (_) { /* cancelled */ } };
     }
   }
 }
@@ -256,6 +258,12 @@ async function run(step, progress) {
     if (await link().getvar('is-userspace') === step.userspace) return;
     await link().reboot(step.userspace === 'yes' ? 'fastboot' : 'bootloader');
     await reconnect(step.userspace);
+  } else if (step.op === 'slot') {
+    // The R1's bootloader goes back to slot A whenever it restarts into fastbootd, so the slot is read here, after that restart.
+    const now = await link().getvar('current-slot');
+    if (now !== 'a' && now !== 'b') throw new Error('The R1 did not say which slot is active');
+    if (now !== state.slot) log('INFO', 'The R1 moved to slot ' + now.toUpperCase() + ' when it restarted. Installing there.');
+    state.slot = now;
   } else if (step.op === 'check') {
     const got = await link().getvar(step.var);
     if (got !== step.is) throw new Error(step.var + ' is ' + got + ', expected ' + step.is);
@@ -298,6 +306,7 @@ async function android() {
 
 function finish(auto) {
   $('done-auto').hidden = $('tag-muse').hidden = !auto; $('done-manual').hidden = auto;
+  $('unit').textContent = auto ? 'Android · Muse installed' : 'Android · CipherOS 6';
   $('done-title').textContent = auto ? 'Muse is on your R1' : 'CipherOS is on your R1';
   $('done-sub').textContent = auto ? 'Last step: pair it with Muse on your phone.' : 'Muse is not installed yet.';
   face(auto ? { left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'PAIR ON PHONE', look: 'muse' } : { left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
@@ -346,6 +355,7 @@ async function muse() {
     await adb.shell(`cmd package set-home-activity ${PKG}/.MainActivity`);
     await adb.shell('wm density 200');                   // the stock 320 draws everything oversized on this screen
     await adb.shell('locksettings set-disabled true');   // no swipe screen: a press wakes straight into Muse
+    await adb.shell('input keyevent KEYCODE_WAKEUP'); await adb.shell('wm dismiss-keyguard'); // the first start leaves the swipe screen up, over Muse
     await adb.shell(`am start -n ${PKG}/.MainActivity`);
     const version = (await adb.shell(`dumpsys package ${PKG}`)).match(/versionName=(\S+)/);
     row('m-app', 'ok', 'Muse ' + (version ? version[1] : '') + ', set as the home screen');
@@ -386,6 +396,7 @@ async function muse() {
       $('m-token-in').value = ''; $('m-note').textContent = ''; row('m-token', 'now', 'sending');
       await adb.run(`exec:run-as ${PKG} sh -c 'umask 077; mkdir -p files; head -c ${token.length} > files/pending-sdk-token'`, token);
       token.fill(0);
+      await adb.shell('input keyevent KEYCODE_WAKEUP'); await adb.shell('wm dismiss-keyguard');
       await adb.shell('input keyevent KEYCODE_HOME'); await wait(1000);
       await adb.shell(`am start -n ${PKG}/.MainActivity`); await wait(3000);
       if (await stored() !== 'yes') { $('m-note').textContent = 'Muse on the R1 has not taken that token. Check it and send it again.'; row('m-token', 'now', 'waiting for a token'); }

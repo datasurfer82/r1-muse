@@ -81,6 +81,8 @@ sh cmd notification allow_listener $PKG/$PKG.MusicListener || echo "  (could not
 say "Display size and lock screen"
 sh wm density 200 >/dev/null || true
 sh locksettings set-disabled true >/dev/null || echo "  (a screen lock is set; left as it is)"
+sh input keyevent KEYCODE_WAKEUP || true
+sh wm dismiss-keyguard || true
 
 say "Home screen"
 sh cmd package set-home-activity $PKG/.MainActivity || true
