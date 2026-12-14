@@ -1,3 +1,4 @@
+import { catchPreloader, FILTER as PRELOADER } from './preloader.js';
 import { Fastboot, FILTER as IN_FASTBOOT } from './fastboot.js';
 import { Adb, FILTER as IN_ANDROID } from './adb.js';
 import { entries, sha256 } from './files.js';
@@ -18,7 +19,7 @@ function blocked(error) {
   return 'Another program on this computer is holding the R1. Quit Android tools (for adb: adb kill-server), then try again.';
 }
 
-// Log: every line goes to the Logs page and the short tail under the progress bar.
+// Every line goes to the Logs page and the installation activity panel.
 const lines = [];
 function log(kind, message) {
   const line = new Date().toTimeString().slice(0, 8) + '  ' + kind.padEnd(5) + ' ' + message;
@@ -34,40 +35,102 @@ function toast(text) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => $('toast').hidden = true, 3500);
 }
 
-/** The status pills: one in the top bar, one above the drawn R1 on each page. */
+/** The connection status travels with the model. */
 function pill(kind, text, top = text) {
-  for (const node of document.querySelectorAll('[data-pill]')) { node.className = 'pill ' + kind; node.lastElementChild.textContent = text; }
-  $('pill').className = 'pill ' + kind; $('pill').lastElementChild.textContent = top;
+  const status = $('pill');
+  const label = document.body.dataset.page === 'install' ? text : top;
+  status.className = 'pill ' + kind;
+  if (status.lastElementChild.textContent !== label) status.lastElementChild.textContent = label;
+  status.dataset.label = text;
+  status.dataset.shortLabel = top;
 }
 
 // The 3D R1 mirrors what the real one is doing.
 let r1 = null;
-try { r1 = createR1(); $('scene').prepend(r1.canvas); } catch (error) { console.warn('No 3D view:', error); }
-function face({ left, right = '', big, word, foot, percent = null, look = '' }) {
-  r1?.show({ left, right, big, word, foot, percent: percent ?? 0, look });
-  $('scene').classList.toggle('done', look === 'ok');
+try {
+  r1 = createR1();
+  $('scene').prepend(r1.canvas);
+  r1.ready.catch(error => {
+    r1.canvas.hidden = true;
+    $('model-fallback').hidden = false;
+    console.warn('No R1 model:', error);
+  });
+} catch (error) { $('model-fallback').hidden = false; console.warn('No 3D view:', error); }
+const standby = { left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', percent: 0, look: 'dash', view: 'connect' };
+const preview = { left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'HOLD TO TALK', look: 'muse', view: 'idle', percent: 0 };
+let screen = standby;
+function renderFace() {
+  const page = document.body.dataset.page;
+  r1?.show(page === 'home' && state.step === 'connect' ? preview : screen, page === 'install');
 }
 
-function page(name) {
-  document.querySelectorAll('nav button, .page').forEach(node => node.classList.remove('on'));
-  document.querySelector(`nav [data-page=${name}]`).classList.add('on'); $(name).classList.add('on');
-  document.body.dataset.page = name;
-  // Before anything is connected, the home page shows what the R1 ends up as: a Muse on its screen.
-  if (state.step === 'connect' && name === 'home') face({ left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'HOLD TO TALK', look: 'muse' });
-  if (state.step === 'connect' && name === 'install') face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', look: 'dash' });
+function face({ left, right = '', big, word, foot, percent = 0, look = '', view = 'front' }) {
+  screen = { left, right, big, word, foot, percent, look, view };
+  renderFace();
 }
-for (const button of document.querySelectorAll('nav button')) button.onclick = () => page(button.dataset.page);
-for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => page(button.dataset.go);
-$('begin').onclick = () => page('install');
+
+function focusHeading(heading) {
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+function page(name, focus = false) {
+  const previous = document.body.dataset.page;
+  const installing = name === 'install';
+  const canvas = r1?.canvas;
+  const before = previous === 'home' && installing ? canvas?.getBoundingClientRect() : null;
+  for (const button of document.querySelectorAll('nav button')) {
+    const current = button.dataset.page === name;
+    button.classList.toggle('on', current);
+    if (current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  document.querySelectorAll('.page').forEach(node => node.classList.toggle('on', node.id === name));
+  if (installing && previous !== 'install') $('install-device').append($('device'));
+  if (!installing && previous === 'install') {
+    for (const animation of canvas?.getAnimations() ?? []) animation.cancel();
+    document.querySelector('.brand').after($('device'));
+  }
+  document.body.dataset.page = name;
+  renderFace();
+  const status = $('pill');
+  if (status.dataset.label) pill(status.classList[1], status.dataset.label, status.dataset.shortLabel);
+  if (focus) {
+    document.querySelector('main').scrollTop = 0;
+    window.scrollTo(0, 0);
+    focusHeading(installing ? $('stage').querySelector('.install-task > :not([hidden]) h2') : $(name).querySelector('h1'));
+  }
+  if (!before?.height || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  // Keep the live model at its old size and position, then slide it into the new layout.
+  const after = canvas.getBoundingClientRect();
+  const x = before.left + before.width / 2 - after.left - after.width / 2;
+  const y = Math.max(before.top, -before.height) + before.height / 2 - after.top - after.height / 2;
+  canvas.animate([
+    { transform: `translate(${x}px, ${y}px) scale(${before.height / after.height})` },
+    { transform: 'none' },
+  ], { duration: 680, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+}
+for (const button of document.querySelectorAll('nav button')) button.onclick = () => page(button.dataset.page, true);
+for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => page(button.dataset.go, true);
+$('begin').onclick = () => page('install', true);
 
 function show(step) {
   state.step = step;
-  const order = ['connect', 'check', 'run', 'muse', 'done'];
-  order.forEach((name, i) => {
-    $('panel-' + name).hidden = name !== step;
-    $('steps').children[i].className = i < order.indexOf(step) ? 'past' : name === step ? 'now' : '';
-  });
-  $('stage').classList.toggle('solo', step === 'done');
+  const index = ['connect', 'check', 'run', 'muse', 'done'].indexOf(step);
+  const focused = document.activeElement.closest('[data-install-step]');
+  for (const panel of $('stage').querySelectorAll('[data-install-step]')) panel.hidden = panel.dataset.installStep !== step;
+  for (const [i, item] of Array.from($('steps').children).entries()) {
+    item.className = i < index ? 'past' : i === index ? 'now' : '';
+    if (i === index) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  }
+  if (focused?.hidden && document.body.dataset.page === 'install') {
+    const heading = $('stage').querySelector('.install-task > :not([hidden]) h2');
+    focusHeading(heading);
+    heading.scrollIntoView({ block: 'nearest' });
+  }
   $('badge').textContent = { connect: 'Idle', check: 'Checks', run: '0%', muse: 'Muse', done: 'Done' }[step];
 }
 
@@ -79,7 +142,6 @@ $('save').onclick = () => {
 
 $('archive-link').textContent = recipe.archive.name;
 $('archive-link').href = recipe.archive.page;
-$('archive-link').onclick = event => event.stopPropagation();
 $('archive-facts').textContent = `${recipe.archive.name}\n${recipe.archive.size.toLocaleString('en')} bytes\nsha256 ${recipe.archive.sha256}`;
 $('archive-facts').style.whiteSpace = 'pre-wrap';
 if (!('usb' in navigator)) {
@@ -95,10 +157,67 @@ function simulate(on) {
   if (state.step === 'run') return;
   state.demo = on; $('demo-switch').checked = on;
   $('mode').textContent = on ? 'CipherOS 6 · Demo' : 'CipherOS 6';
-  if (on) { log('INFO', 'Demo mode on: no device is touched.'); page('install'); connected(); }
+  if (on) { log('INFO', 'Demo mode on: no device is touched.'); page('install', true); connected(); }
   else location.reload();
 }
 $('demo-switch').onchange = event => simulate(event.target.checked);
+
+let catching = null;
+$('catch').disabled = !navigator.serial || !navigator.usb;
+if (!navigator.serial) $('catch-status').textContent = 'Web Serial is unavailable. Use manual fastboot entry and Connect R1.';
+$('cancel-catch').onclick = () => { catching?.abort(new Error('Cancelled by user')); $('catch-status').textContent = 'Cancelled. If a browser chooser is open, dismiss it to finish.'; };
+$('catch').onclick = async () => {
+  if (catching) return;
+  pill('wait', 'Waiting for the preloader');
+  face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Connect the USB cable', foot: 'PRELOADER', look: 'dash', view: 'usb' });
+  const controller = catching = new AbortController();
+  $('catch').disabled = true; $('cancel-catch').hidden = false; $('pick-fastboot').hidden = true;
+  $('catch-status').textContent = 'Connect the powered-off R1 and quickly choose MT65** Preloader in the browser picker.';
+  log('INFO', 'Waiting for the preloader serial port selection.');
+  try {
+    // The browser picker requires a user gesture and cannot be dismissed by the page.
+    const port = await navigator.serial.requestPort({ filters: [PRELOADER] });
+    if (controller.signal.aborted) throw controller.signal.reason;
+    await catchPreloader(port, { signal: controller.signal, log: message => log('INFO', message) });
+    pill('ok', 'Preloader caught · Waiting for fastboot');
+    face({ left: 'R1', right: 'USB', big: '✓', word: 'Preloader caught', foot: 'WAITING FOR FASTBOOT', look: 'ok' });
+    $('catch-status').textContent = 'Preloader released. Waiting for fastboot; if requested, choose the fastboot device.';
+    log('INFO', 'Waiting for bootloader fastboot USB re-enumeration.');
+    let picked = null;
+    $('pick-fastboot').hidden = false;
+    $('pick-fastboot').onclick = async () => {
+      try { const selected = await Fastboot.request(message => log('R1', message)); if (catching === controller && !controller.signal.aborted) picked = selected; else await selected.close(); }
+      catch (error) { log('ERR', 'Fastboot selection: ' + error.message); }
+    };
+    const end = Date.now() + 30000;
+    while (Date.now() < end && !controller.signal.aborted) {
+      const link = picked || await Fastboot.known(message => log('R1', message)); picked = null;
+      if (link) {
+        try {
+          const mode = await Promise.race([link.getvar('is-userspace'), new Promise((_, reject) => setTimeout(() => reject(new Error('Fastboot confirmation timed out')), 3000))]);
+          if (mode === 'no') {
+            state.link = link; log('OK', 'Bootloader fastboot confirmed.');
+            $('pick-fastboot').hidden = true; await connected(); return;
+          }
+          log('INFO', 'Fastboot interface found, but bootloader mode was not confirmed.');
+        } catch (error) { log('ERR', 'Fastboot confirmation: ' + error.message); }
+        await link.close();
+      }
+      await wait(500);
+    }
+    throw controller.signal.reason || new Error('Timed out waiting for bootloader fastboot. Choose Connect R1 if it appears later.');
+  } catch (error) {
+    log('ERR', 'Preloader catcher: ' + error.message);
+    $('catch-status').textContent = error.name === 'NotFoundError' ? 'No preloader selected. Power off and retry, or use manual fastboot entry.' : blocked(error);
+    if (state.step === 'connect' && $('on-android').hidden) {
+      pill('wait', 'Waiting for Rabbit R1');
+      screen = standby;
+      renderFace();
+    }
+  } finally {
+    catching = null; $('catch').disabled = false; $('cancel-catch').hidden = true; $('pick-fastboot').hidden = true;
+  }
+};
 
 $('connect').onclick = async () => {
   try {
@@ -112,9 +231,13 @@ $('connect').onclick = async () => {
     log('OK', 'R1 found running Android ' + version + '.');
     $('unit-state').textContent = 'ONLINE'; $('unit').textContent = 'Android ' + version + ' · not in fastboot';
     pill('ok', 'Rabbit R1 detected · running Android', 'Rabbit R1 · Android');
+    face({ left: 'R1', right: 'USB', big: '✓', word: 'Android detected', foot: 'CONNECTED', look: 'ok' });
     $('on-android').hidden = false;
     $('to-fastboot-now').onclick = async () => {
       $('on-android').hidden = true; log('INFO', 'Restarting the R1 into fastboot.'); pill('busy', 'Restarting into fastboot', 'Restarting');
+      rebooting('Entering fastboot');
+      $('connect-note').before($('again'));
+      $('again-hint').hidden = true;
       await adb.bootloader(); await reconnect('no'); await connected();
     };
     $('muse-now').onclick = async () => { $('on-android').hidden = true; await adb.close(); muse(); };
@@ -146,8 +269,9 @@ function mark(key, label, ok, detail) {
 
 async function check() {
   $('checks').innerHTML = ''; state.checks = {}; state.files = null; $('file-row').classList.toggle('done', state.demo);
+  $('start').disabled = true;
   pill('busy', 'Preflight verification', 'Preflight');
-  face({ left: 'CHECK', right: 'CIPHER', big: 'SCAN', word: 'Verifying', foot: 'PREFLIGHT', percent: 30, look: 'busy' });
+  face({ left: 'CHECK', right: 'CIPHER', big: 'SCAN', word: 'Verifying', foot: 'PREFLIGHT', look: 'busy' });
   const names = { product: 'Device is a Rabbit R1', unlocked: 'Bootloader unlocked' };
   for (const [name, wanted] of Object.entries(recipe.require)) {
     const got = await getvar(name);
@@ -159,6 +283,10 @@ async function check() {
   mark('slot', 'Active slot found', state.slot === 'a' || state.slot === 'b', 'slot ' + String(state.slot ?? 'unknown').toUpperCase() + ' now; the install follows the R1 if it changes');
   $('locked-help').hidden = state.checks.unlocked !== false;
   mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
+  if (!state.demo && !Object.values(state.checks).includes(false)) {
+    pill('ok', 'Fastboot connected · Choose the CipherOS archive');
+    face({ left: 'CHECK', right: 'CIPHER', big: '…', word: 'Choose the archive', foot: 'PREFLIGHT' });
+  }
 }
 $('rerun').onclick = check;
 
@@ -166,6 +294,7 @@ $('archive').onchange = async event => {
   const file = event.target.files[0];
   if (!file) return;
   mark('archive', 'CipherOS archive', null, 'checking 0%');
+  pill('busy', 'Verifying the CipherOS archive');
   try {
     if (file.size !== recipe.archive.size) throw new Error('wrong size: not the expected archive');
     const sum = await sha256(file, done => {
@@ -177,17 +306,22 @@ $('archive').onchange = async event => {
     const missing = recipe.steps.filter(step => step.file && !state.files[step.file]).map(step => step.file);
     if (missing.length) throw new Error('missing ' + missing.join(', '));
     mark('archive', 'CipherOS archive', true, 'sha256 ' + sum.slice(0, 12) + '… matches');
+    const archiveFocused = document.activeElement === event.target;
     $('file-row').classList.add('done');
+    if (archiveFocused) $('backup').focus();
     log('OK', 'Archive checksum ' + sum.slice(0, 8) + '…' + sum.slice(-6));
   } catch (error) { mark('archive', 'CipherOS archive', false, error.message); log('ERR', 'Archive: ' + error.message); }
 };
 
 function ready() {
-  const passed = Object.values(state.checks).every(value => value === true);
+  const passed = state.checks.archive === true && Object.values(state.checks).every(value => value === true);
   $('start').disabled = !(passed && $('backup').checked && $('word').value.trim() === 'INSTALL');
   if (passed && state.step === 'check') {
     pill('ok', 'Preflight passed', 'Preflight passed');
     face({ left: 'CHECK', right: 'CIPHER', big: '✓', word: 'Ready to install', foot: 'PREFLIGHT', look: 'ok' });
+  } else if (state.step === 'check' && Object.hasOwn(state.checks, 'archive') && Object.values(state.checks).includes(false)) {
+    pill('bad', 'Review the preflight checks');
+    face({ left: 'CHECK', big: '!', word: 'Check requirements', foot: 'PREFLIGHT' });
   }
 }
 $('backup').onchange = ready; $('word').oninput = ready;
@@ -207,7 +341,7 @@ async function reconnect(userspace) {
     }
     if (tries === 12) { // about 25 seconds: an R1 that Chrome already knows comes back before this
       $('again').hidden = false;
-      log('INFO', 'The R1 restarted. Chrome needs you to choose it again: use the button above.');
+      log('INFO', 'The R1 restarted. Chrome needs you to choose it again: use Choose the R1 in Chrome.');
       toast('Your turn: choose the R1 in Chrome again');
       $('again-go').onclick = async () => { try { picked = await Fastboot.request(text => log('R1', text)); } catch (_) { /* cancelled */ } };
     }
@@ -216,8 +350,14 @@ async function reconnect(userspace) {
 
 const short = step => step.chip || (step.partition ? step.partition.replace('_{slot}', '') : step.op);
 
+function rebooting(word) {
+  face({ left: 'POWER', right: 'USB', big: '↻', word, foot: 'KEEP IT PLUGGED IN', look: 'busy' });
+}
+
 $('start').onclick = async () => {
   show('run');
+  $('run-recovery').before($('again'));
+  $('again-hint').hidden = false;
   const steps = recipe.steps, began = Date.now();
   const clock = setInterval(() => { $('clock').textContent = Math.round((Date.now() - began) / 1000) + 's elapsed'; }, 1000);
   $('chips').innerHTML = '';
@@ -232,16 +372,22 @@ $('start').onclick = async () => {
       $('chip-' + i).className = 'now'; $('run-title').textContent = title;
       const overall = fraction => {
         const percent = Math.round((i + fraction) / steps.length * 100);
-        $('bar').style.width = percent + '%'; $('pct').textContent = $('badge').textContent = percent + '%';
-        $('pill').lastElementChild.textContent = 'Flashing CipherOS · ' + percent + '%';
-        face({ left: 'FLASH', right: 'SLOT ' + String(state.slot).toUpperCase(), big: percent + '%', word: title, foot: 'DO NOT UNPLUG', percent, look: 'busy' });
+        $('bar').value = percent; $('pct').textContent = $('badge').textContent = percent + '%';
+        if (state.demo && (step.op === 'mode' || step.op === 'reboot')) {
+          pill('busy', title, 'Restarting');
+          rebooting(title);
+        } else {
+          pill('busy', 'Installing CipherOS', 'Installing CipherOS');
+          face({ left: 'INSTALL', right: 'SLOT ' + String(state.slot).toUpperCase(), big: percent + '%', word: title, foot: 'DO NOT UNPLUG', percent, look: 'busy' });
+        }
       };
       overall(0); log('INFO', title);
       if (state.demo) { for (let p = 0; p <= 1; p += .25) { overall(p); await wait(220); } }
       else await run(step, overall);
       finished.push(title); $('chip-' + i).className = 'past';
     }
-    $('bar').style.width = '100%'; $('pct').textContent = '100%';
+    $('bar').value = 100; $('pct').textContent = '100%';
+    state.systemInstalled = true;
     $('tag-keys').hidden = !$('patch-switch').checked;
     face({ left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
     pill('ok', 'CipherOS 6 installed', 'Rabbit R1 · CipherOS');
@@ -252,6 +398,7 @@ $('start').onclick = async () => {
     log('ERR', error.message);
     log('ERR', 'Stopped. Finished before the error: ' + (finished.join('; ') || 'nothing') + '.');
     $('run-title').textContent = 'Stopped: ' + error.message;
+    $('run-recovery').hidden = false;
     pill('bad', 'Stopped', 'Stopped');
     face({ left: 'STOP', big: '!', word: 'Stopped', foot: 'SEE THE LOG' });
   } finally { clearInterval(clock); }
@@ -270,6 +417,8 @@ async function run(step, progress) {
   const link = () => state.link;
   if (step.op === 'mode') {
     if (await link().getvar('is-userspace') === step.userspace) return;
+    pill('busy', step.say, 'Restarting');
+    rebooting(step.say);
     await link().reboot(step.userspace === 'yes' ? 'fastboot' : 'bootloader');
     await reconnect(step.userspace);
   } else if (step.op === 'slot') {
@@ -291,6 +440,8 @@ async function run(step, progress) {
   } else if (step.op === 'erase') {
     await link().erase(step.partition);
   } else if (step.op === 'reboot') {
+    pill('busy', step.say, 'Restarting');
+    rebooting(step.say);
     await link().reboot();
   } else throw new Error('Unknown step: ' + step.op);
 }
@@ -320,12 +471,16 @@ async function android() {
 
 function finish(auto) {
   $('done-auto').hidden = $('tag-muse').hidden = !auto; $('done-manual').hidden = auto;
-  $('unit').textContent = auto ? 'Android · Muse installed' : 'Android · CipherOS 6';
-  $('done-title').textContent = auto ? 'Muse is on your R1' : 'CipherOS is on your R1';
-  $('done-sub').textContent = auto ? 'Last step: pair it with Muse on your phone.' : 'Muse is not installed yet.';
-  face(auto ? { left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'PAIR ON PHONE', look: 'muse' } : { left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
-  $('scene').classList.add('done');
-  pill('ok', auto ? 'Muse installed' : 'CipherOS 6 installed', 'Rabbit R1 · ' + (auto ? 'Muse' : 'CipherOS'));
+  $('done-pairing-help').hidden = !auto;
+  $('tag-system').hidden = !state.systemInstalled;
+  $('tag-keys').hidden = !state.systemInstalled || !$('patch-switch').checked;
+  $('reset-after-install').hidden = !state.systemInstalled;
+  $('unit').textContent = auto ? 'Android · Muse installed' : 'Android · Set up Muse manually';
+  $('done-title').textContent = auto ? 'Muse is on your R1' : state.systemInstalled ? 'CipherOS is on your R1' : 'Finish setting up Muse';
+  $('done-sub').textContent = auto ? 'Last step: pair it with Muse on your phone.' : 'Continue with the manual setup steps below.';
+  const result = auto ? 'Muse installed' : state.systemInstalled ? 'CipherOS installed' : 'Manual Muse setup';
+  face(auto ? { left: 'MUSE', right: '', big: '', word: '', foot: 'PAIR WITH MUSE', look: 'muse' } : { left: 'R1', right: '', big: state.systemInstalled ? '✓' : '→', word: result, foot: 'SET UP MUSE', look: state.systemInstalled ? 'ok' : '' });
+  pill(auto || state.systemInstalled ? 'ok' : 'wait', result);
   show('done');
 }
 
@@ -337,10 +492,14 @@ async function muse() {
   const say = word => face({ left: 'MUSE', right: 'ADB', big: '…', word, foot: 'KEEP IT PLUGGED IN', look: 'busy' });
   try {
     if (state.demo) {
-      for (const [id, detail] of [['m-link', 'Android 15'], ['m-app', 'Muse'], ['m-wifi', 'online'], ['m-token', 'stored']]) { row(id, 'now', 'working'); await wait(500); row(id, 'ok', detail); }
+      for (const [id, detail, word] of [['m-link', 'Android 15', 'Starting Android'], ['m-app', 'Muse', 'Installing Muse'], ['m-wifi', 'online', 'Joining Wi-Fi'], ['m-token', 'stored', 'Setting up Muse']]) { say(word); row(id, 'now', 'working'); await wait(500); if (skipped) return; row(id, 'ok', detail); }
       return finish(true);
     }
-    say('Waiting for Android'); row('m-link', 'now', 'waiting for the R1 to start');
+    if (state.systemInstalled) {
+      rebooting('Starting Android');
+      pill('busy', 'Waiting for Android to start');
+    } else say('Waiting for Android');
+    row('m-link', 'now', 'waiting for the R1 to start');
     const adb = await android();
     if (skipped) return adb.close();
     while (await adb.shell('getprop sys.boot_completed') !== '1') await wait(2000);
@@ -348,6 +507,7 @@ async function muse() {
     if (!screen.includes('480x640')) throw new Error('That device is not an R1 (its screen is ' + screen + '). Nothing was installed.');
     row('m-link', 'ok', 'Android ' + await adb.shell('getprop ro.build.version.release'));
     log('OK', 'R1 reached over adb.');
+    pill('ok', 'Android connected · Setting up Muse', 'Setting up Muse');
 
     say('Installing Muse'); row('m-app', 'now', 'fetching the app');
     let apk = await fetch('muse.apk').then(reply => reply.ok ? reply.blob() : null).catch(() => null);
