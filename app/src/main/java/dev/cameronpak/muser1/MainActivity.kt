@@ -618,6 +618,8 @@ class MainActivity : MuseActivity() {
                         // Android only lets an app see what is playing once the owner switches this on.
                         leftForCamera = true; startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) },
                     SettingsRow("Device", "Side button") { leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    SettingsRow("Device", "Buzz on hold", { if (ui.getBoolean("buzz_on_hold", false)) "On" else "Off" }) {
+                        ui.edit().putBoolean("buzz_on_hold", !ui.getBoolean("buzz_on_hold", false)).apply() },
                     SettingsRow("Agent", "Muse's own voice", { if (museVoice) "On" else "Off" }) {
                         ui.edit().putBoolean("muse_voice", !museVoice).apply(); connection?.voiceReplies = museVoice },
                     SettingsRow("Agent", "Without Muse's voice", { VoiceFallback.label(systemVoiceFallback) }) {
