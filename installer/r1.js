@@ -120,34 +120,28 @@ export function createR1() {
   function coat() {
     const sheet = Object.assign(document.createElement('canvas'), { width: 420, height: 470 }), pen = sheet.getContext('2d');
     let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const cx = 210, shape = () => { pen.beginPath(); pen.moveTo(52, 470); pen.bezierCurveTo(20, 300, 60, 62, cx, 62); pen.bezierCurveTo(360, 62, 400, 300, 368, 470); pen.closePath(); };
+    const cx = 210, shape = () => { pen.beginPath(); pen.moveTo(58, 470); pen.bezierCurveTo(34, 300, 50, 50, cx, 50); pen.bezierCurveTo(370, 50, 386, 300, 362, 470); pen.closePath(); };
     const tuft = (x, y, angle, length, shade, width) => { pen.strokeStyle = shade; pen.lineWidth = width; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length); pen.stroke(); };
     pen.lineCap = 'round';
-    for (const side of [-1, 1]) { // ears
-      const ear = pen.createRadialGradient(cx + side * 96 - 8, 66, 4, cx + side * 96, 74, 44); ear.addColorStop(0, '#fff8ea'); ear.addColorStop(1, '#c9ab82');
-      pen.fillStyle = ear; pen.beginPath(); pen.arc(cx + side * 96, 76, 40, 0, 7); pen.fill();
-      pen.fillStyle = '#f6c9dc'; pen.beginPath(); pen.arc(cx + side * 96, 80, 20, 0, 7); pen.fill();
-      for (let i = 0; i < 70; i++) { const turn = random() * 7; tuft(cx + side * 96 + Math.cos(turn) * 37, 76 + Math.sin(turn) * 37, turn, 5 + random() * 7, random() > .5 ? '#f3e3c8' : '#d2b48c', 1.6); }
-    }
     const body = pen.createRadialGradient(cx - 70, 170, 20, cx, 300, 330); body.addColorStop(0, '#fffaf0'); body.addColorStop(.45, '#f1dfc3'); body.addColorStop(1, '#b08f66');
     pen.fillStyle = body; shape(); pen.fill();
     pen.save(); shape(); pen.clip(); // fur inside the body: short strokes that follow the light
-    for (let i = 0; i < 2600; i++) { const x = 30 + random() * 360, y = 60 + random() * 410, light = 1 - Math.hypot(x - 140, y - 170) / 420;
-      tuft(x, y, Math.PI / 2 + (x - cx) / 260 + (random() - .5) * .7, 6 + random() * 9, `rgba(${light > .5 ? '255,252,244' : '140,104,64'},${.10 + random() * .16})`, 1.5); }
+    for (let i = 0; i < 4200; i++) { const x = 30 + random() * 360, y = 60 + random() * 410, light = 1 - Math.hypot(x - 140, y - 170) / 420;
+      tuft(x, y, Math.PI / 2 + (x - cx) / 260 + (random() - .5) * .9, 3 + random() * 5, `rgba(${light > .5 ? '255,252,244' : '140,104,64'},${.08 + random() * .13})`, 1.3); }
     pen.restore();
-    for (let i = 0; i < 520; i++) { // a soft, uneven edge
+    for (let i = 0; i < 1100; i++) { // a soft, fuzzy edge
       const t = random(), up = t < .5, k = up ? t * 2 : (t - .5) * 2, side = up ? -1 : 1, u = 1 - k;
-      const px = (side < 0 ? [52, 20, 60, cx] : [368, 400, 360, cx]), py = [470, 300, 62, 62];
+      const px = (side < 0 ? [58, 34, 50, cx] : [362, 386, 370, cx]), py = [470, 300, 50, 50];
       const x = u * u * u * px[0] + 3 * u * u * k * px[1] + 3 * u * k * k * px[2] + k * k * k * px[3], y = u * u * u * py[0] + 3 * u * u * k * py[1] + 3 * u * k * k * py[2] + k * k * k * py[3];
-      tuft(x, y, Math.atan2(y - 300, x - cx) + (random() - .5) * .9, 5 + random() * 9, random() > .5 ? '#f7ead2' : '#c8aa80', 1.7);
+      tuft(x, y, Math.atan2(y - 300, x - cx) + (random() - .5) * 1.1, 3 + random() * 5, random() > .5 ? '#f7ead2' : '#d3b991', 1.4);
     }
-    const face = pen.createRadialGradient(cx - 30, 190, 10, cx, 215, 150); face.addColorStop(0, '#fff3ea'); face.addColorStop(.75, '#fbdfcf'); face.addColorStop(1, '#eec3ad');
-    pen.shadowColor = 'rgba(110,70,30,.6)'; pen.shadowBlur = 22; pen.fillStyle = face; pen.beginPath(); pen.ellipse(cx, 218, 118, 92, 0, 0, 7); pen.fill(); pen.shadowBlur = 0;
-    for (let i = 0; i < 150; i++) { const turn = random() * 7; tuft(cx + Math.cos(turn) * 121, 218 + Math.sin(turn) * 95, turn + Math.PI + (random() - .5) * .8, 5 + random() * 8, random() > .5 ? '#fbf0dc' : '#dcc29c', 1.7); }
+    const face = pen.createRadialGradient(cx - 30, 172, 10, cx, 196, 150); face.addColorStop(0, '#fff3ea'); face.addColorStop(.75, '#fbdfcf'); face.addColorStop(1, '#eec3ad');
+    pen.shadowColor = 'rgba(110,70,30,.6)'; pen.shadowBlur = 22; pen.fillStyle = face; pen.beginPath(); pen.ellipse(cx, 196, 116, 88, 0, 0, 7); pen.fill(); pen.shadowBlur = 0;
+    for (let i = 0; i < 320; i++) { const turn = random() * 7; tuft(cx + Math.cos(turn) * 118, 196 + Math.sin(turn) * 90, turn + Math.PI + (random() - .5) * 1, 3 + random() * 5, random() > .5 ? '#fbf0dc' : '#dcc29c', 1.7); }
     for (const side of [-1, 1]) { // small arms
-      const arm = pen.createRadialGradient(cx + side * 150 - 10, 372, 6, cx + side * 150, 384, 60); arm.addColorStop(0, '#fff6e6'); arm.addColorStop(1, '#bc9b70');
-      pen.fillStyle = arm; pen.beginPath(); pen.ellipse(cx + side * 150, 392, 36, 58, side * .32, 0, 7); pen.fill();
-      for (let i = 0; i < 60; i++) { const turn = random() * 7; tuft(cx + side * 150 + Math.cos(turn) * 34, 392 + Math.sin(turn) * 56, turn, 4 + random() * 6, '#e6d1ad', 1.5); }
+      const arm = pen.createRadialGradient(cx + side * 146 - 8, 372, 6, cx + side * 146, 392, 62); arm.addColorStop(0, '#fff6e6'); arm.addColorStop(1, '#bc9b70');
+      pen.fillStyle = arm; pen.beginPath(); pen.ellipse(cx + side * 146, 400, 27, 62, side * .16, 0, 7); pen.fill();
+      for (let i = 0; i < 110; i++) { const turn = random() * 7; tuft(cx + side * 146 + Math.cos(turn) * 26, 400 + Math.sin(turn) * 60, turn, 3 + random() * 4, '#e6d1ad', 1.5); }
     }
     return sheet;
   }
@@ -158,15 +152,15 @@ export function createR1() {
     const breath = Math.sin(time / 950), sway = Math.sin(time / 2700) * .018, cx = w / 2, foot = h + 14;
     pen.save(); pen.translate(cx, foot); pen.rotate(sway); pen.scale(1 - breath * .012, 1 + breath * .018); pen.translate(-210, -470);
     pen.drawImage(plush, 0, 0);
-    const look = Math.sin(time / 2100) * 6, lift = Math.sin(time / 3300) * 2, eyeY = 208 + lift, blink = time % 4300 < 140 ? .1 : 1, glad = time % 9000 > 7600;
-    for (const side of [-1, 1]) { pen.fillStyle = 'rgba(255,128,150,.38)'; pen.beginPath(); pen.ellipse(210 + side * 74 + look * .4, eyeY + 36, 22, 13, 0, 0, 7); pen.fill(); }
+    const look = Math.sin(time / 2100) * 6, lift = Math.sin(time / 3300) * 2, eyeY = 192 + lift, blink = time % 4300 < 140 ? .1 : 1, glad = time % 9000 > 7600;
+    for (const side of [-1, 1]) { pen.fillStyle = 'rgba(255,128,150,.38)'; pen.beginPath(); pen.ellipse(210 + side * 80 + look * .4, eyeY + 26, 20, 12, 0, 0, 7); pen.fill(); }
     for (const side of [-1, 1]) {
-      const x = 210 + side * 44 + look;
-      if (glad) { pen.strokeStyle = '#17131f'; pen.lineWidth = 6; pen.lineCap = 'round'; pen.beginPath(); pen.arc(x, eyeY + 6, 13, Math.PI * 1.15, Math.PI * 1.85); pen.stroke(); continue; }
-      pen.fillStyle = '#17131f'; pen.beginPath(); pen.ellipse(x, eyeY, 15, 17 * blink, 0, 0, 7); pen.fill();
-      if (blink === 1) { pen.fillStyle = '#fff'; pen.beginPath(); pen.arc(x - 5, eyeY - 6, 5, 0, 7); pen.fill(); pen.fillStyle = 'rgba(255,255,255,.6)'; pen.beginPath(); pen.arc(x + 5, eyeY + 6, 2.4, 0, 7); pen.fill(); }
+      const x = 210 + side * 52 + look;
+      if (glad) { pen.strokeStyle = '#17131f'; pen.lineWidth = 4.5; pen.lineCap = 'round'; pen.beginPath(); pen.arc(x, eyeY + 5, 10, Math.PI * 1.15, Math.PI * 1.85); pen.stroke(); continue; }
+      pen.fillStyle = '#17131f'; pen.beginPath(); pen.ellipse(x, eyeY, 10.5, 12 * blink, 0, 0, 7); pen.fill();
+      if (blink === 1) { pen.fillStyle = '#fff'; pen.beginPath(); pen.arc(x - 3.5, eyeY - 4.5, 3.6, 0, 7); pen.fill(); pen.fillStyle = 'rgba(255,255,255,.6)'; pen.beginPath(); pen.arc(x + 3.5, eyeY + 4.5, 1.7, 0, 7); pen.fill(); }
     }
-    pen.strokeStyle = '#17131f'; pen.lineWidth = 5; pen.lineCap = 'round'; pen.beginPath(); pen.arc(210 + look, eyeY + 22, glad ? 24 : 18, .22 * Math.PI, .78 * Math.PI); pen.stroke();
+    pen.strokeStyle = '#17131f'; pen.lineWidth = 4; pen.lineCap = 'round'; pen.beginPath(); pen.arc(210 + look, eyeY + 12, glad ? 17 : 12, .2 * Math.PI, .8 * Math.PI); pen.stroke();
     pen.restore();
     picture.needsUpdate = true;
   }
