@@ -43,6 +43,9 @@ function page(name) {
   document.querySelector(`nav [data-page=${name}]`).classList.add('on'); $(name).classList.add('on');
   if (name === 'home') $('slot-home').append($('scene'));
   if (name === 'install') $('slot-install').append($('scene'));
+  // Before anything is connected, the home page shows what the R1 ends up as: a Muse on its screen.
+  if (state.step === 'connect' && name === 'home') face({ left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'HOLD TO TALK', look: 'muse' });
+  if (state.step === 'connect' && name === 'install') face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', look: 'dash' });
 }
 for (const button of document.querySelectorAll('nav button')) button.onclick = () => page(button.dataset.page);
 for (const button of document.querySelectorAll('[data-go]')) button.onclick = () => page(button.dataset.go);
@@ -81,12 +84,11 @@ const getvar = name => state.demo ? pretend[name] : state.link.getvar(name);
 
 function simulate(on) {
   if (state.step === 'run') return;
-  state.demo = on; $('demo-switch').checked = on; $('demo').classList.toggle('on', on);
-  $('mode').textContent = on ? 'CipherOS 6 · Simulator' : 'CipherOS 6';
-  if (on) { log('INFO', 'Simulator on: no device is touched.'); page('install'); connected(); }
+  state.demo = on; $('demo-switch').checked = on;
+  $('mode').textContent = on ? 'CipherOS 6 · Demo' : 'CipherOS 6';
+  if (on) { log('INFO', 'Demo mode on: no device is touched.'); page('install'); connected(); }
   else location.reload();
 }
-$('demo').onclick = () => simulate(!state.demo);
 $('demo-switch').onchange = event => simulate(event.target.checked);
 
 $('connect').onclick = async () => {
@@ -284,7 +286,8 @@ function finish(auto) {
   $('done-auto').hidden = $('tag-muse').hidden = !auto; $('done-manual').hidden = auto;
   $('done-title').textContent = auto ? 'Muse is on your R1' : 'CipherOS is on your R1';
   $('done-sub').textContent = auto ? 'Last step: pair it with Muse on your phone.' : 'Muse is not installed yet.';
-  face({ left: 'MUSE', right: '● LIVE', big: '✓', word: auto ? 'Muse installed' : 'CipherOS installed', foot: auto ? 'PAIR ON PHONE' : 'STARTING', look: 'ok' });
+  face(auto ? { left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'PAIR ON PHONE', look: 'muse' } : { left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
+  $('scene').classList.add('done');
   pill('ok', auto ? 'Muse installed' : 'CipherOS 6 installed', 'Rabbit R1 · ' + (auto ? 'Muse' : 'CipherOS'));
   show('done');
 }
@@ -394,6 +397,5 @@ $('to-fastboot').onclick = async () => {
 };
 $('muse-only').onclick = () => muse();
 
-face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', look: 'dash' });
 show('connect');
 page('home');

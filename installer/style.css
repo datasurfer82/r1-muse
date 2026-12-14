@@ -74,7 +74,7 @@ main { grid-area: main; position: relative; overflow: auto;
 .facts { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 760px; padding: 0; margin: 4px 0 20px; text-align: left; }
 .facts li { border: 1px solid var(--line); background: #11131899; border-radius: 12px; padding: 11px 13px; font-size: 12.5px; line-height: 1.45; color: #a9aebb; }
 .facts b { display: block; color: #fff; font-size: 13.5px; margin-bottom: 2px; }
-.legal { margin-top: 14px; }
+.legal { margin: 14px auto 0; max-width: 720px; line-height: 1.6; }
 .hint { font: 10.5px var(--mono); color: var(--faint); margin: 2px 0 14px; }
 .sub { font-size: 15px; margin-bottom: 18px; }
 .note { margin: 12px 0 0; color: var(--amber); font-size: 13px; }
@@ -170,3 +170,5 @@ button.inline { padding: 0; font: inherit; color: var(--orange2); text-decoratio
 .ask .row { display: flex; gap: 8px; margin-top: 8px; }
 #panel-muse .checks { margin-top: 10px; }
 #panel-muse .ask { margin-bottom: 8px; }
+
+.caption { font-size: 13px; color: #a9aebb; margin: -4px 0 14px; }

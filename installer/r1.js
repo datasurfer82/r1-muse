@@ -100,6 +100,7 @@ export function createR1() {
     pen.fillStyle = back; pen.fillRect(0, 0, w, h);
     pen.fillStyle = '#d6d8df'; pen.font = mono; pen.textBaseline = 'middle';
     pen.textAlign = 'left'; pen.fillText(shown.left, 30, 44); pen.textAlign = 'right'; pen.fillText(shown.right, w - 30, 44);
+    if (shown.look === 'muse') return muse(pen, w, h, time, mono);
     const cx = w / 2, cy = 230, r = 72, ok = shown.look === 'ok';
     pen.lineWidth = 6; pen.lineCap = 'round';
     if (shown.look === 'dash') { pen.setLineDash([9, 9]); pen.lineWidth = 3; pen.strokeStyle = '#ff6a1a'; pen.lineDashOffset = -time / 90; pen.beginPath(); pen.arc(cx, cy, r, 0, 7); pen.stroke(); pen.setLineDash([]); }
@@ -111,6 +112,26 @@ export function createR1() {
     pen.textAlign = 'center'; pen.fillStyle = ok ? '#2fd49a' : '#ff8a3d'; pen.font = '800 ' + (shown.big.length > 3 ? 26 : shown.big.length > 1 ? 32 : 44) + 'px system-ui, sans-serif'; pen.fillText(shown.big, cx, cy + 2);
     pen.fillStyle = '#fff'; pen.font = '700 30px system-ui, sans-serif'; pen.fillText(shown.word, cx, cy + 122, w - 40);
     pen.fillStyle = shown.look === 'busy' ? '#f5b13d' : '#c9ccd6'; pen.font = mono; pen.fillText(shown.foot, cx, h - 46);
+    picture.needsUpdate = true;
+  }
+
+  /** A Muse on the screen: a small round character that breathes, blinks and looks about. Drawn here, not a Muse asset. */
+  function muse(pen, w, h, time, mono) {
+    const glow = pen.createRadialGradient(w / 2, h * .62, 20, w / 2, h * .62, h * .6); glow.addColorStop(0, '#3a2a55'); glow.addColorStop(1, 'rgba(20,16,32,0)');
+    pen.fillStyle = glow; pen.fillRect(0, 0, w, h);
+    const breath = Math.sin(time / 900), cx = w / 2, base = h + 12, tall = 372 + breath * 6, wide = 258 - breath * 4, top = base - tall;
+    const fur = pen.createRadialGradient(cx - 50, top + 90, 20, cx, top + 170, 260); fur.addColorStop(0, '#fffaf0'); fur.addColorStop(.6, '#efe3cf'); fur.addColorStop(1, '#c9b89c');
+    pen.fillStyle = fur; pen.beginPath();
+    pen.moveTo(cx - wide / 2, base); pen.bezierCurveTo(cx - wide / 2 - 26, top + 90, cx - wide / 2 + 30, top, cx, top);
+    pen.bezierCurveTo(cx + wide / 2 - 30, top, cx + wide / 2 + 26, top + 90, cx + wide / 2, base); pen.closePath(); pen.fill();
+    const look = Math.sin(time / 2300) * 7, eyeY = top + 128, blink = time % 4200 < 130 ? .12 : 1;
+    pen.fillStyle = 'rgba(255,150,150,.42)';
+    for (const side of [-1, 1]) { pen.beginPath(); pen.ellipse(cx + side * 74 + look * .4, eyeY + 34, 22, 13, 0, 0, 7); pen.fill(); }
+    for (const side of [-1, 1]) {
+      pen.fillStyle = '#15131a'; pen.beginPath(); pen.ellipse(cx + side * 46 + look, eyeY, 14, 15 * blink, 0, 0, 7); pen.fill();
+      if (blink === 1) { pen.fillStyle = '#fff'; pen.beginPath(); pen.arc(cx + side * 46 + look - 4, eyeY - 5, 4.5, 0, 7); pen.fill(); }
+    }
+    pen.strokeStyle = '#15131a'; pen.lineWidth = 5; pen.lineCap = 'round'; pen.beginPath(); pen.arc(cx + look, eyeY + 22, 20, .25 * Math.PI, .75 * Math.PI); pen.stroke();
     picture.needsUpdate = true;
   }
 
@@ -152,7 +173,7 @@ export function createR1() {
     pose.spin += (pose.wantSpin - pose.spin) * .15; if (parts.wheel) parts.wheel.rotation.x = pose.spin;
     pose.flip += (pose.wantFlip - pose.flip) * .09; if (parts.eye) parts.eye.rotation.x = -pose.flip;
     pose.press *= .9; parts.ptt.position.x = SIZE / 2 + .04 - pose.press * .1;
-    if (shown.look === 'dash' || shown.look === 'busy') paint(time);
+    if (shown.look === 'dash' || shown.look === 'busy' || shown.look === 'muse') paint(time);
     renderer.render(scene, camera);
   }
   paint(); requestAnimationFrame(frame);

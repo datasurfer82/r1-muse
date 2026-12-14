@@ -12,7 +12,6 @@
   <div class="brand"><span class="mark"></span><b>R1-Muse</b><small id="mode">CipherOS 6</small></div>
   <div class="right">
     <span class="pill wait" id="pill"><i></i><span>Waiting for Rabbit R1</span></span>
-    <button class="ghost" id="demo">Simulator</button>
   </div>
 </header>
 
@@ -40,13 +39,14 @@
       <p class="lede">R1-Muse puts your Muse on the R1's screen, always there, with the side button held to talk. This page does the whole install from your browser: it replaces rabbitOS with Android (CipherOS), adds the Muse app, and gets the R1 ready to pair with your phone.</p>
       <span class="pill wait" data-pill><i></i><span>Waiting for Rabbit R1</span></span>
       <div class="slot" id="slot-home"></div>
+      <p class="caption">What you end up with: your Muse on the R1, ready when you hold the side button.</p>
       <ul class="facts">
         <li><b>About 15 minutes</b>Most of it is waiting while the system is written.</li>
         <li><b>A computer and a cable</b>Chrome or Edge, and a USB-C data cable. Nothing to install.</li>
         <li><b>It erases the R1</b>The bootloader must be unlocked first. The page checks, and shows how.</li>
       </ul>
       <div class="row mid"><button class="go" id="begin">Get Started →</button><button class="ghost" data-go="recovery">Before you start</button></div>
-      <p class="hint legal">An independent community project. Not affiliated with rabbit inc. or Meta.</p>
+      <p class="hint legal">An independent community project, not affiliated with, endorsed by or sponsored by rabbit inc., Meta or the CipherOS project.<br>rabbit r1 and rabbitOS are trademarks of rabbit inc. Meta and Muse are trademarks of Meta Platforms, Inc. Other names belong to their owners. The drawings on this page are our own.</p>
       <p class="note" id="support"></p>
     </div>
   </section>
@@ -212,7 +212,7 @@
     <div class="doc">
       <h1>Settings</h1>
       <div class="panel">
-        <label class="switch"><span><b>Simulator</b><small>Walk through every screen without a device. Nothing is written.</small></span><input type="checkbox" id="demo-switch"><i></i></label>
+        <label class="switch"><span><b>Demo mode</b><small>Walk through every screen without a device. Nothing is written.</small></span><input type="checkbox" id="demo-switch"><i></i></label>
         <label class="switch"><span><b>Side button key map</b><small>Changes the system image so holding the side button talks to Muse.</small></span><input type="checkbox" id="patch-switch" checked><i></i></label>
       </div>
       <div class="panel"><h2>Archive</h2><p class="mono" id="archive-facts"></p></div>
