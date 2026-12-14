@@ -223,7 +223,7 @@ $('start').onclick = async () => {
   $('chips').innerHTML = '';
   steps.forEach((step, i) => $('chips').append(Object.assign(document.createElement('li'), { id: 'chip-' + i, textContent: short(step) })));
   pill('busy', 'Installing CipherOS', 'Flashing CipherOS');
-  log('INFO', 'Backup confirmed by the operator.');
+  log('INFO', 'The operator confirmed that the R1 will be erased.');
   const finished = [];
   try {
     for (const [i, step] of steps.entries()) {

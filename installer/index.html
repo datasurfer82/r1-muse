@@ -84,7 +84,7 @@
         </div>
 
         <div class="panel" id="panel-check" hidden>
-          <div class="head"><div><h2>Preflight Checks</h2><p>The R1, the CipherOS archive and your backup.</p></div><button class="ghost small" id="rerun">Re-run</button></div>
+          <div class="head"><div><h2>Preflight Checks</h2><p>The R1, the CipherOS archive and your go-ahead.</p></div><button class="ghost small" id="rerun">Re-run</button></div>
           <ul class="checks" id="checks"></ul>
           <div class="ask" id="locked-help" hidden>
             <h3>This R1's bootloader is locked</h3>
@@ -101,7 +101,7 @@
             <b>Select here to choose the CipherOS 6 file from your computer</b>
             <small>Not downloaded yet? Get <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project first (2 GB), then come back and choose it here.</small>
           </label>
-          <label class="tick"><input type="checkbox" id="backup"><span><b>Backup confirmed</b><small>I have a checked backup of this R1's own partitions.</small></span></label>
+          <label class="tick"><input type="checkbox" id="backup"><span><b>I understand this erases the R1</b><small>Everything on it is removed, rabbitOS included. rabbit's Flash Tool can bring rabbitOS back.</small></span></label>
           <label class="tick word"><span><b>Type INSTALL to continue</b><small>This erases everything on the R1 and replaces its system.</small></span><input type="text" id="word" autocomplete="off" spellcheck="false" placeholder="INSTALL"></label>
           <div class="row"><button class="link" id="back">Back</button><button class="go" id="start" disabled>Start installation</button></div>
         </div>
