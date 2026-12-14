@@ -666,6 +666,10 @@ class MainActivity : MuseActivity() {
                         fill()
                         MuseAlertDialogBuilder(this).setTitle("Tray buttons").setView(android.widget.ScrollView(this).apply { addView(list) })
                             .setPositiveButton("Close", null).show() },
+                    SettingsRow("Appearance", "Conversation", { if (ui.getString("chat_style", "charm") == "sides") "Sides" else "Charm" }) {
+                        // Charm: centred bubbles with the Muse small at the bottom, as on the Charm. Sides: the owner's bubbles right, Muse's left, the Muse in a corner.
+                        ui.edit().putString("chat_style", if (ui.getString("chat_style", "charm") == "sides") "charm" else "sides").apply()
+                        screen.readChatStyle(); renderConversation() },
                     SettingsRow("Appearance", "Rotation", { tumble.label }) {
                         // Whether the Muse tumbles over when the device is held upside down: as Android's rotation lock says, always, or never.
                         ui.edit().putString("tumble", tumble.next().stored).apply() },

@@ -35,7 +35,7 @@ internal class MuseScreen(
     fun setCharging(value:Boolean){avatar.charging=value;avatar.invalidate();keepScreenOn=simple}
     /** Local addition: the plain gadget look. Touching the avatar pets it; the side button talks. */
     var simple = false
-        set(value) { field = value; shapeVideo(); keepScreenOn = value; styleConversation(); requestLayout() }
+        set(value) { field = value; shapeVideo(); keepScreenOn = value; readChatStyle() }
     /** The avatar's clip has a pale backdrop of its own (no dark copy on offer): shown in a circle, not as a box. */
     var paleBackdrop = context.getSharedPreferences("avatar_sync", Context.MODE_PRIVATE).getBoolean("pale_backdrop", false)
     /** The owner's choice on the settings page: how much of a pale clip's side the circle leaves out, as a fraction. */
@@ -51,11 +51,12 @@ internal class MuseScreen(
     /** Local addition: the conversation page as bubbles, edge to edge. */
     private fun styleConversation() {
         if (!simple) return
-        message.gravity = Gravity.START
+        message.gravity = if (sides) Gravity.START else Gravity.CENTER_HORIZONTAL
         // The first message starts under the Muse in the corner, so nothing is hidden with the page at its top.
-        message.setPadding(dp(20), maxOf(dp(54), ChatLayout.avatar(resources.displayMetrics.widthPixels, dp(16)).side + dp(26)), dp(20), dp(15))
+        if (sides) message.setPadding(dp(20), maxOf(dp(54), ChatLayout.avatar(resources.displayMetrics.widthPixels, dp(16)).side + dp(26)), dp(20), dp(15))
+        else message.setPadding(dp(20), dp(54), dp(20), dp(15))
         message.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        scroll.setPadding(dp(8), 0, dp(8), dp(12))
+        scroll.setPadding(dp(8), 0, dp(8), if (sides) dp(12) else (min(resources.displayMetrics.widthPixels * .32f, resources.displayMetrics.heightPixels * .25f)).toInt() + dp(4))
     }
     // The conversation opens by itself when words arrive and gives the screen back to the Muse afterwards.
     // A full-screen page laid over everything (the music card, the Bluetooth page).
@@ -163,13 +164,19 @@ internal class MuseScreen(
         holdChat(if (working) 7000 else 22000)
     }
     private fun chatAvatar() {
-        val show = true // the Muse now sits in the corner and no longer has to make room for the text
+        val show = sides || page != -1 || atBottom() // in its corner the Muse does not have to make room for the text
         if (show == avatarShown) return
         avatarShown = show
         for (view in listOf<View>(avatar, avatarVideo)) { view.animate().cancel(); view.animate().alpha(if (show) 1f else 0f).setDuration(160).start() }
     }
     private var avatarShown = true
     private var inCorner = false
+    /** Conversation style (Settings > Appearance > Conversation). Charm: centred bubbles, the Muse small at the bottom centre. Sides: bubbles left and right, the Muse in the top right corner. */
+    private var sides = false
+    fun readChatStyle() {
+        sides = simple && context.getSharedPreferences("gadget_ui", Context.MODE_PRIVATE).getString("chat_style", "charm") == "sides"
+        styleConversation(); requestLayout(); invalidate()
+    }
     private var lastPet = 0L
     private var touchStartY = 0f
     private var touchSwipe = false
@@ -1141,7 +1148,7 @@ internal class MuseScreen(
     }
 
     /** Local addition: marks one message so the conversation page can draw a bubble behind it. */
-    private class Bubble(val fill: Int, val indent: Int = 0, val full: Boolean = false) { var wide = 0f; var measured: android.text.Layout? = null }
+    private class Bubble(val fill: Int, val indent: Int = 0, val full: Boolean = false, val snug: Boolean = false, val sides: Boolean = true) { var wide = 0f; var measured: android.text.Layout? = null }
     private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     val message = object : TextView(context) {
         override fun onDraw(canvas: Canvas) {
@@ -1158,8 +1165,14 @@ internal class MuseScreen(
                         bubble.measured = lines; bubble.wide = 0f
                         for (line in first..last) bubble.wide = maxOf(bubble.wide, lines.getLineMax(line))
                     }
-                    val from = if (bubble.full) 0f else bubble.indent.toFloat()
-                    val to = if (bubble.full || bubble.indent > 0) width.toFloat() else minOf(width.toFloat(), bubble.wide + paddingLeft + paddingRight)
+                    var from = if (bubble.full) 0f else bubble.indent.toFloat()
+                    var to = if (bubble.full || bubble.indent > 0) width.toFloat() else minOf(width.toFloat(), bubble.wide + paddingLeft + paddingRight)
+                    if (!bubble.sides) {
+                        // Charm style: the owner's words sit in a centred pill only as wide as they are; Muse's bubble spans the screen.
+                        var wide = width.toFloat()
+                        if (bubble.snug) { var most = 0f; for (line in first..last) most = maxOf(most, lines.getLineWidth(line)); wide = minOf(width.toFloat(), most + dp(52)) }
+                        from = (width - wide) / 2f; to = (width + wide) / 2f
+                    }
                     canvas.drawRoundRect(from, paddingTop + lines.getLineTop(first) - pad, to,
                         paddingTop + lines.getLineBottom(last) - lineSpacingExtra + pad, round, round, bubblePaint)
                 }
@@ -1475,10 +1488,10 @@ internal class MuseScreen(
                 val said = body.trimEnd()
                 transcript.append(said)
                 // An empty line between paragraphs is drawn at under half its height, so one message reads as one bubble.
-                for (gap in ChatLayout.paragraphGaps(said)) transcript.setSpan(RelativeSizeSpan(.45f), wordsAt + gap, wordsAt + gap + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (sides) for (gap in ChatLayout.paragraphGaps(said)) transcript.setSpan(RelativeSizeSpan(.45f), wordsAt + gap, wordsAt + gap + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 val own = color == muted
                 var indent = 0
-                if (own && !dark) {
+                if (sides && own && !dark) {
                     // The owner's words keep to the right: measured first, then pushed over by what is left of the line.
                     val avail = (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(16))) - message.paddingLeft - message.paddingRight
                     val trial = android.text.StaticLayout.Builder.obtain(transcript, start, transcript.length, message.paint, ChatLayout.ownMost(avail))
@@ -1487,7 +1500,7 @@ internal class MuseScreen(
                     indent = ChatLayout.ownIndent(avail, widest)
                     if (indent > 0) transcript.setSpan(android.text.style.LeadingMarginSpan.Standard(indent), start, transcript.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                if (!bare) transcript.setSpan(Bubble(if (dark) Color.rgb(26, 26, 31) else if (own) ownFill else museFill, indent, full = dark), start, transcript.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (!bare) transcript.setSpan(Bubble(if (dark) Color.rgb(26, 26, 31) else if (own) ownFill else museFill, indent, full = dark, snug = own, sides = sides), start, transcript.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 transcript.setSpan(ForegroundColorSpan(if (dark) Color.rgb(238, 238, 244) else if (own) ownInk else museInk), start, transcript.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 return
             }
@@ -1512,7 +1525,8 @@ internal class MuseScreen(
                 val words = turn.replies.filterKeys { !it.startsWith("card-") && !it.startsWith("browser-") }.values.joinToString("\n\n")
                 val before = transcript.length
                 if (!(active && indicator == Phase.LISTENING) && (words.isNotBlank() || active || turn.replies.isEmpty()))
-                    ChatLayout.messages(turn.replies).ifEmpty { listOf("…") }.forEach { section("Muse", formatMuseAnswer(it), orange) } // a bubble per message
+                    if (sides) ChatLayout.messages(turn.replies).ifEmpty { listOf("…") }.forEach { section("Muse", formatMuseAnswer(it), orange) } // a bubble per message
+                    else section("Muse", formatMuseAnswer(words.ifBlank { "…" }), orange)
                 if (index == history.lastIndex && words.isNotBlank()) {
                     // Words that have only just arrived are faint for a moment, then firm up.
                     val fresh = if (words.length > freshText.length && words.startsWith(freshText) && freshText.isNotEmpty()) words.length - freshText.length else 0
@@ -1740,7 +1754,13 @@ internal class MuseScreen(
         val downTop = h - down - dp(2)
         val base = full + (down - full) * push
         val baseTop = fullTop + (downTop - fullTop) * push
-        // The conversation: the Muse small in the top right corner, over the bubbles.
+        if (!sides) {
+            // Charm style: bubbles above, the Muse small at the bottom centre.
+            val chatTop = h - small - dp(6)
+            val size = (base + (small - base) * compact).toInt()
+            return intArrayOf(size, (baseTop + (chatTop - baseTop) * compact).toInt(), (w.toInt() - size) / 2)
+        }
+        // Sides style: the Muse small in the top right corner, over the bubbles.
         val chat = ChatLayout.avatar(w.toInt(), dp(16))
         val side = base + (chat.side - base) * compact
         return intArrayOf(side.toInt(), (baseTop + (chat.top - baseTop) * compact).toInt(), ((w - side) / 2 + (chat.left - (w - side) / 2) * compact).toInt())
@@ -1787,7 +1807,9 @@ internal class MuseScreen(
         val avatarTop = box[1]
         avatar.compact = compact
         // In its corner over the conversation the Muse is a circle, so no dark square covers the words.
-        (simple && compact > .5f).let { if (it != inCorner) { inCorner = it; shapeVideo(); avatar.clipToOutline = it; avatar.isClickable = !it; avatarVideo.invalidateOutline() } }
+        val small = simple && compact > .5f
+        (small && sides).let { if (it != inCorner) { inCorner = it; shapeVideo(); avatar.clipToOutline = it; avatarVideo.invalidateOutline() } }
+        avatar.isClickable = !small // over the conversation, touches go to the words
         val avatarLeft = box[2]
         avatar.layout(avatarLeft, avatarTop, avatarLeft + size, avatarTop + size)
         val video = videoSide(size, width)
@@ -1810,7 +1832,8 @@ internal class MuseScreen(
         optionsBox.layout(0, height - optionsBox.measuredHeight, width, height)
         scroll.layout(0, contentTop, width, height - dp(8))
         hint.layout(dp(10), height - dp(53), width - dp(10), height - dp(17))
-        clearHistory.layout(dp(14), dp(14), dp(62), dp(62)) // top left: the Muse has the right corner
+        if (sides) clearHistory.layout(dp(14), dp(14), dp(62), dp(62)) // top left: the Muse has the right corner
+        else clearHistory.layout(width - dp(62), dp(14), width - dp(14), dp(62))
         latest.layout((width - dp(48)) / 2, height - dp(68), (width + dp(48)) / 2, height - dp(20))
         volume.layout(0, 0, width, height)
         updateLatestButton()
@@ -1895,7 +1918,7 @@ internal class MuseScreen(
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         val drawn = super.drawChild(canvas, child, drawingTime)
-        if (child === scroll && latest.visibility == View.VISIBLE && !simple) // in simple mode the button floats over the text
+        if (child === scroll && latest.visibility == View.VISIBLE && !(simple && sides)) // in simple mode the button floats over the text
             canvas.drawRect(0f, height - dp(100).toFloat(), width.toFloat(), height.toFloat(), latestFade)
         if (child === scroll && scroll.scrollY > 0 && !simple) {
             // Cover clipped glyphs at the edge before fading into the readable transcript.

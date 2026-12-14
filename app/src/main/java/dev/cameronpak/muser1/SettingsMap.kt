@@ -11,7 +11,7 @@ package dev.cameronpak.muser1
 internal object SettingsMap {
     private val placed = linkedMapOf(
         "Voice and sound" to listOf("Sound", "Muse's own voice", "Without Muse's voice"),
-        "Display" to listOf("Theme", "Avatar shape", "Avatar size", "Screen timeout", "Rotation", "Tray buttons", "Display language"),
+        "Display" to listOf("Theme", "Avatar shape", "Avatar size", "Screen timeout", "Conversation", "Rotation", "Tray buttons", "Display language"),
         "Muse" to listOf("Live call", "Phone link", "Reconnect to Muse", "Refresh avatar", "Pair with Muse again", "Android RPA bonding", "Ignored from Muse"),
         "Device" to listOf("Wi-Fi and system", "Bluetooth", "Music controls", "Side button", "Block Android"),
         "About" to listOf("Version", "Apps", "Show all features"))
@@ -19,7 +19,8 @@ internal object SettingsMap {
     private val hints = mapOf(
         "Sound" to "What is read aloud",
         "Muse's own voice" to "Replies in Muse's voice, not Android's",
-        "Without Muse's voice" to "For messages Muse has no voice for")
+        "Without Muse's voice" to "For messages Muse has no voice for",
+        "Conversation" to "Charm: centred, Muse at the bottom. Sides: bubbles left and right")
 
     fun page(row: SettingsRow) = placed.entries.firstOrNull { row.title in it.value }?.key ?: byGroup[row.group] ?: row.group
 

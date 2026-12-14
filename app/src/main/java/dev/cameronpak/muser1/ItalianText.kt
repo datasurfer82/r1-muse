@@ -144,7 +144,7 @@ internal object ItalianText {
         "Whole avatar" to "Avatar intero", "Screen timeout" to "Spegnimento schermo",
         "Tray buttons" to "Pulsanti della barra", "Move up" to "Sposta su", "Move down" to "Sposta giù", "Voice notes" to "Note vocali", "Games" to "Giochi", "Spaces" to "Spaces",
         "Music controls" to "Controlli musica", "Side button" to "Tasto laterale", "Muse's own voice" to "Voce di Muse",
-        "Rotation" to "Rotazione", "Without Muse's voice" to "Senza la voce di Muse", "System voice" to "Voce di sistema", "Text only" to "Solo testo",
+        "Rotation" to "Rotazione", "Sides" to "Ai lati", "Without Muse's voice" to "Senza la voce di Muse", "System voice" to "Voce di sistema", "Text only" to "Solo testo",
         "Ignored from Muse" to "Ignorati da Muse",
         "Nothing so far. Commands, events and cards Muse sends that this app does not handle are counted here." to
             "Per ora niente. Qui conto i comandi, gli eventi e le schede di Muse che l'app non gestisce.",
