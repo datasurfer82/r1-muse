@@ -75,7 +75,7 @@ $('archive-facts').textContent = `${recipe.archive.name}\n${recipe.archive.size.
 $('archive-facts').style.whiteSpace = 'pre-wrap';
 if (!('usb' in navigator)) {
   $('connect').disabled = true;
-  $('support').textContent = $('connect-note').textContent = 'This browser cannot reach USB devices. Use Chrome or Edge on a computer. The simulator still works.';
+  $('support').textContent = $('connect-note').textContent = 'This browser cannot reach USB devices, so it cannot install. Open this page in Chrome on a computer. Demo mode, under Settings, still works here.';
 }
 
 // What the simulator pretends the device answers.
