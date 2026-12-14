@@ -60,7 +60,7 @@
           <p>Plug the R1 in with a USB-C data cable, then put it in fastboot. The side button alone cannot do this.</p>
           <ol class="how">
             <li><b>R1 already on Android, USB debugging on:</b> select <button class="link inline" id="to-fastboot">Restart my R1 into fastboot</button> and choose the R1 in Chrome's list.</li>
-            <li><b>R1 still on rabbitOS:</b> its bootloader is locked. Back it up and unlock it first, with the project's install guide. This page cannot do that step.</li>
+            <li><b>R1 still on rabbitOS:</b> its bootloader is locked, and it must be unlocked first. rabbit documents how: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. That step erases the R1 and voids its warranty. Come back here when it is done.</li>
             <li>When the R1 shows <b>FASTBOOT mode</b>, select Connect R1.</li>
           </ol>
           <p class="note" id="connect-note"></p>
@@ -70,6 +70,16 @@
         <div class="panel" id="panel-check" hidden>
           <div class="head"><div><h2>Preflight Checks</h2><p>The R1, the CipherOS archive and your backup.</p></div><button class="ghost small" id="rerun">Re-run</button></div>
           <ul class="checks" id="checks"></ul>
+          <div class="ask" id="locked-help" hidden>
+            <h3>This R1's bootloader is locked</h3>
+            <p>Nothing was changed. CipherOS cannot be installed until the bootloader is unlocked, and this page does not do that step.</p>
+            <ol class="how">
+              <li>Follow rabbit's own guide: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. You switch on developer mode in the rabbithole, choose <b>unlock</b> under device modification, then unlock in fastboot.</li>
+              <li>rabbit's <a href="https://rabbit-hmi-oss.github.io/flashing/" target="_blank" rel="noopener">R1 Flash Tool</a> puts a rabbitOS R1 into fastboot, and brings rabbitOS back later if you want it.</li>
+              <li>Unlocking erases the R1 and, in rabbit's words, will "permanently void the warranty".</li>
+            </ol>
+            <p class="hint">Then put the R1 back in fastboot, reload this page and connect again.</p>
+          </div>
           <label class="file" id="file-row">
             <input type="file" id="archive" accept=".zip">
             <b>Choose the CipherOS 6 archive</b>
@@ -170,7 +180,7 @@
       <div class="panel"><h2>Before you start</h2><ul>
         <li>The install erases the R1. There is no way back to rabbitOS without a backup taken from the same unit.</li>
         <li>Take that backup first. This page cannot take it or restore it.</li>
-        <li>The bootloader must be unlocked, and the R1 must be on slot A.</li>
+        <li>The bootloader must be unlocked, and the R1 must be on slot A. A new R1 is locked: rabbit documents the unlock at <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>.</li>
         <li>Use Chrome or Edge on a computer. The page talks to the R1 over USB and sends nothing anywhere else.</li>
       </ul></div>
       <div class="panel"><h2>If the install stops</h2><ul>

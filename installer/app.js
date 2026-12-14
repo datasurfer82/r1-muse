@@ -129,6 +129,7 @@ async function check() {
     if (state.demo) await wait(350);
     mark(name, names[name] || name, got === wanted, name + ': ' + (got ?? 'no answer'));
   }
+  $('locked-help').hidden = state.checks.unlocked !== false;
   mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
 }
 $('rerun').onclick = check;
