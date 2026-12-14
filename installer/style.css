@@ -130,6 +130,11 @@ main { grid-area: main; position: relative; overflow: auto;
 .warn { border: 1px solid #5a4310; background: #2a1f0866; border-radius: 10px; padding: 10px 12px; color: #d8c9a4; font-size: 12.5px; margin: 0; }
 .warn b { color: #fff; }
 #again { margin-top: 12px; }
+.ask { border: 1px solid var(--orange, #ff6a1a); border-radius: 12px; padding: 14px 16px; background: #ff6a1a14; }
+.ask h3 { margin: 0 0 6px; font-size: 15px; color: #fff; }
+.ask p { margin: 0 0 8px; font-size: 13px; }
+.ask .hint { margin: 10px 0 0; }
+.ask[hidden] { display: none; }
 .logbox { padding: 12px 14px; } .logbox .label { margin: 0 0 8px; }
 .tail { margin: 0; height: 112px; overflow: auto; background: #0b0c10; border-radius: 8px; padding: 8px 10px; font: 11px/1.7 var(--mono); color: #b9bdc9; white-space: pre-wrap; }
 
@@ -153,3 +158,9 @@ main { grid-area: main; position: relative; overflow: auto;
 .scene.done .floor { background: radial-gradient(closest-side, #2fd49a48, transparent); }
 
 @media (max-width: 980px) { .stage { grid-template-columns: 1fr; } }
+
+button.inline { padding: 0; font: inherit; color: var(--orange2); text-decoration: underline; background: none; border: 0; cursor: pointer; }
+.ask input[type=password], .ask input[type=text] { flex: 1; min-width: 0; background: #0c0d11; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; color: #fff; font: 13px var(--mono); }
+.ask .row { display: flex; gap: 8px; margin-top: 8px; }
+#panel-muse .checks { margin-top: 10px; }
+#panel-muse .ask { margin-bottom: 8px; }

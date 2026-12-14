@@ -47,7 +47,7 @@
   </section>
 
   <section id="install" class="page">
-    <ol class="steps" id="steps"><li class="now"><b>1</b>Connect</li><li><b>2</b>Preflight</li><li><b>3</b>Install</li><li><b>4</b>Complete</li></ol>
+    <ol class="steps" id="steps"><li class="now"><b>1</b>Connect</li><li><b>2</b>Preflight</li><li><b>3</b>Install</li><li><b>4</b>Muse</li><li><b>5</b>Complete</li></ol>
     <div class="stage" id="stage">
       <div class="left">
         <span class="pill wait" data-pill><i></i><span>Waiting for Rabbit R1</span></span>
@@ -57,14 +57,14 @@
       <div class="right-col">
         <div class="panel" id="panel-connect">
           <h2>Connect your R1</h2>
-          <p>Put the R1 in fastboot and plug it in with a USB-C data cable. The bootloader must already be unlocked.</p>
+          <p>Plug the R1 in with a USB-C data cable, then put it in fastboot. The side button alone cannot do this.</p>
           <ol class="how">
-            <li>Power the R1 off.</li>
-            <li>Hold the side button and turn the wheel until the boot menu shows.</li>
-            <li>Choose <b>Fastboot</b>.</li>
+            <li><b>R1 already on Android, USB debugging on:</b> select <button class="link inline" id="to-fastboot">Restart my R1 into fastboot</button> and choose the R1 in Chrome's list.</li>
+            <li><b>R1 still on rabbitOS:</b> its bootloader is locked. Back it up and unlock it first, with the project's install guide. This page cannot do that step.</li>
+            <li>When the R1 shows <b>FASTBOOT mode</b>, select Connect R1.</li>
           </ol>
           <p class="note" id="connect-note"></p>
-          <div class="row"><span></span><button class="go" id="connect">Connect R1 →</button></div>
+          <div class="row"><button class="link" id="muse-only">Already on CipherOS? Set up Muse only</button><button class="go" id="connect">Connect R1 →</button></div>
         </div>
 
         <div class="panel" id="panel-check" hidden>
@@ -80,13 +80,62 @@
           <div class="row"><button class="link" id="back">Back</button><button class="go" id="start" disabled>Start Installation ▷</button></div>
         </div>
 
+        <div id="panel-muse" class="panel" hidden>
+          <h2>Set up Muse</h2>
+          <p>The page now installs Muse on the R1 over the same cable. Leave it plugged in.</p>
+          <ul class="checks">
+            <li id="m-link"><span>R1 running Android<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-app"><span>Muse installed<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-wifi"><span>Wi-Fi joined<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-token"><span>SDK token stored<small>not started</small></span><em>WAITING</em></li>
+          </ul>
+          <div class="ask" id="m-pick" hidden>
+            <h3>Your turn: let Chrome see the R1 again</h3>
+            <p>The R1 is on Android now. Chrome treats that as a new device and needs your OK.</p>
+            <ol class="how">
+              <li>Wait until the R1 shows its home screen. The first start takes a few minutes.</li>
+              <li>If it shows <b>Can't load Android system</b>, choose <b>Factory data reset</b> with the wheel and the side button.</li>
+              <li>Select the button below, choose the R1 in Chrome's list, then select Connect.</li>
+            </ol>
+            <button class="go" id="m-pick-go">Choose the R1 in Chrome</button>
+          </div>
+          <div class="ask" id="m-apk" hidden>
+            <h3>Your turn: choose the Muse app file</h3>
+            <p>Download <code>r1-muse.apk</code> from the project's <a href="https://github.com/datasurfer82/r1-muse/releases/latest" target="_blank" rel="noopener">latest release</a>, then choose it here.</p>
+            <input type="file" id="m-apk-in" accept=".apk">
+          </div>
+          <form class="ask" id="m-wifi-ask" hidden>
+            <h3>Your turn: put the R1 on Wi-Fi</h3>
+            <p>Choose your network and type its password. They go down the cable to the R1 and nowhere else.</p>
+            <div class="row"><input type="text" id="m-ssid" list="m-ssids" autocomplete="off" spellcheck="false" placeholder="Network name"><datalist id="m-ssids"></datalist></div>
+            <div class="row"><input type="password" id="m-pass" autocomplete="off" placeholder="Wi-Fi password (leave empty if none)"><button class="go" id="m-wifi-go">Join</button></div>
+            <p class="hint">Or do it on the R1: swipe down from the top of its screen, hold the Wi-Fi tile, and pick your network.</p>
+          </form>
+          <form class="ask" id="m-token-ask" hidden>
+            <h3>Your turn: give the R1 a Muse SDK token</h3>
+            <p>Create one at <a href="https://gadgets.muse.ai/settings/sdk-tokens" target="_blank" rel="noopener">gadgets.muse.ai/settings/sdk-tokens</a> and paste it here. It goes down the cable to the R1 and nowhere else. The page does not keep it.</p>
+            <div class="row"><input type="password" id="m-token-in" autocomplete="off" spellcheck="false" placeholder="SDK token"><button class="go" id="m-token-go">Send to the R1</button></div>
+          </form>
+          <p class="note" id="m-note"></p>
+          <div class="row"><button class="link" id="m-skip">Skip: I will set up Muse by hand</button></div>
+        </div>
+
         <div id="panel-run" class="stack" hidden>
           <div class="panel">
             <div class="head"><div><h2 id="run-title">Installing</h2><p>Rabbit R1 · CipherOS 6</p></div><div class="pct"><b id="pct">0%</b><small id="clock">0s elapsed</small></div></div>
             <div class="bar"><i id="bar"></i></div>
             <ul class="chips" id="chips"></ul>
             <p class="warn"><b>Do not unplug your Rabbit R1</b> while its partitions are written.</p>
-            <button class="go" id="again" hidden>Reconnect R1</button>
+            <div class="ask" id="again" hidden>
+              <h3>Your turn: let Chrome see the R1 again</h3>
+              <p>The R1 restarted, as planned. Chrome treats it as a new device and needs your OK before the install can go on.</p>
+              <ol class="how">
+                <li>Leave the R1 alone. Do not pick anything from the menu on its screen.</li>
+                <li>Select the button below, choose the R1 in Chrome's list, then select Connect.</li>
+              </ol>
+              <button class="go" id="again-go">Choose the R1 in Chrome</button>
+              <p class="hint">The install carries on by itself after that. It may ask once more near the end.</p>
+            </div>
           </div>
           <div class="panel logbox">
             <div class="label">Activity log</div>
@@ -96,15 +145,21 @@
       </div>
 
       <div id="panel-done" class="center" hidden>
-        <h1>CipherOS is on your R1</h1>
-        <p class="sub">The first start takes a few minutes.</p>
-        <ul class="tags"><li>✓ System written</li><li id="tag-keys">✓ Side button key map</li></ul>
-        <ol class="how wide">
+        <h1 id="done-title">Muse is on your R1</h1>
+        <p class="sub" id="done-sub">Last step: pair it with Muse on your phone.</p>
+        <ul class="tags"><li>✓ System written</li><li id="tag-keys">✓ Side button key map</li><li id="tag-muse">✓ Muse installed</li></ul>
+        <ol class="how wide" id="done-auto">
+          <li><b>On the R1:</b> press and hold an empty part of the screen, then choose <b>Pair with Muse</b>.</li>
+          <li><b>On your phone:</b> open <b>Muse</b>, add a gadget, and choose the R1 from the list.</li>
+          <li>When the R1 shows your avatar, hold the side button and talk.</li>
+        </ol>
+        <ol class="how wide" id="done-manual" hidden>
           <li>If the R1 shows <b>Can't load Android system</b>, choose <b>Factory data reset</b> with the wheel and the side button. It then starts normally.</li>
-          <li>Finish Android's setup and turn on USB debugging.</li>
-          <li>Run <code>scripts/install.sh</code> from the project to add Muse.</li>
+          <li>Run <code>scripts/install.sh</code> from the project to add Muse, then <code>scripts/import-token.sh</code>.</li>
+          <li>Open Muse on your phone and add a gadget.</li>
         </ol>
         <div class="row mid"><button class="go" id="restart">Install Another Device</button><button class="ghost" data-go="logs">View Logs</button></div>
+      </div>
       </div>
     </div>
   </section>

@@ -1,4 +1,5 @@
 import { Fastboot } from './fastboot.js';
+import { Adb } from './adb.js';
 import { entries, sha256 } from './files.js';
 import { createR1 } from './r1.js';
 
@@ -49,13 +50,13 @@ $('begin').onclick = () => page('install');
 
 function show(step) {
   state.step = step;
-  const order = ['connect', 'check', 'run', 'done'];
+  const order = ['connect', 'check', 'run', 'muse', 'done'];
   order.forEach((name, i) => {
     $('panel-' + name).hidden = name !== step;
-    $('steps').children[i].className = i < order.indexOf(step) || step === 'done' && i < 3 ? 'past' : name === step ? 'now' : '';
+    $('steps').children[i].className = i < order.indexOf(step) ? 'past' : name === step ? 'now' : '';
   });
   $('stage').classList.toggle('solo', step === 'done');
-  $('badge').textContent = { connect: 'Idle', check: 'Checks', run: '0%', done: 'Done' }[step];
+  $('badge').textContent = { connect: 'Idle', check: 'Checks', run: '0%', muse: 'Muse', done: 'Done' }[step];
 }
 
 $('save').onclick = () => {
@@ -175,8 +176,9 @@ async function reconnect(userspace) {
     }
     if (tries === 8) {
       $('again').hidden = false;
-      log('INFO', 'Waiting for the R1. If it shows fastboot, select Reconnect R1.');
-      $('again').onclick = async () => { try { (await Fastboot.request(text => log('R1', text))).close(); } catch (_) { /* cancelled */ } };
+      log('INFO', 'The R1 restarted. Chrome needs you to choose it again: use the button above.');
+      toast('Your turn: choose the R1 in Chrome again');
+      $('again-go').onclick = async () => { try { (await Fastboot.request(text => log('R1', text))).close(); } catch (_) { /* cancelled */ } };
     }
   }
 }
@@ -212,7 +214,8 @@ $('start').onclick = async () => {
     face({ left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
     pill('ok', 'CipherOS 6 installed', 'Rabbit R1 · CipherOS');
     log('OK', 'Install finished.'); toast('CipherOS installed on Rabbit R1');
-    show('done');
+    clearInterval(clock);
+    await muse();
   } catch (error) {
     log('ERR', error.message);
     log('ERR', 'Stopped. Finished before the error: ' + (finished.join('; ') || 'nothing') + '.');
@@ -252,6 +255,141 @@ async function run(step, progress) {
     await link().reboot();
   } else throw new Error('Unknown step: ' + step.op);
 }
+
+// Muse: once Android is up, the page does over adb what scripts/install.sh does from a terminal.
+const PKG = 'dev.cameronpak.muser1';
+const GRANTS = ['RECORD_AUDIO', 'CAMERA', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION', 'POST_NOTIFICATIONS', 'BLUETOOTH_CONNECT', 'BLUETOOTH_SCAN', 'BLUETOOTH_ADVERTISE'];
+function row(id, kind, detail) {
+  const item = $(id); item.className = kind === 'now' ? '' : kind;
+  item.querySelector('small').textContent = detail;
+  item.querySelector('em').textContent = { ok: 'PASSED', bad: 'FAILED', now: 'WORKING' }[kind];
+}
+
+/** Waits for the R1 to show up running Android. Chrome needs one click for it. */
+async function android() {
+  let link = null;
+  $('m-pick-go').onclick = async () => { try { link = await Adb.request(); } catch (error) { if (error.busy) $('m-note').textContent = error.message; } };
+  for (let tries = 0; !link; tries++) {
+    try { link = await Adb.known(); } catch (error) { if (!link) $('m-note').textContent = error.message; }
+    if (link) break;
+    if (tries === 2) { $('m-pick').hidden = false; toast('Your turn: choose the R1 in Chrome again'); }
+    await wait(2000);
+  }
+  $('m-pick').hidden = true; $('m-note').textContent = '';
+  return link;
+}
+
+function finish(auto) {
+  $('done-auto').hidden = $('tag-muse').hidden = !auto; $('done-manual').hidden = auto;
+  $('done-title').textContent = auto ? 'Muse is on your R1' : 'CipherOS is on your R1';
+  $('done-sub').textContent = auto ? 'Last step: pair it with Muse on your phone.' : 'Muse is not installed yet.';
+  face({ left: 'MUSE', right: '● LIVE', big: '✓', word: auto ? 'Muse installed' : 'CipherOS installed', foot: auto ? 'PAIR ON PHONE' : 'STARTING', look: 'ok' });
+  pill('ok', auto ? 'Muse installed' : 'CipherOS 6 installed', 'Rabbit R1 · ' + (auto ? 'Muse' : 'CipherOS'));
+  show('done');
+}
+
+async function muse() {
+  show('muse');
+  let skipped = false;
+  $('m-skip').onclick = () => { skipped = true; finish(false); };
+  pill('busy', 'Setting up Muse', 'Setting up Muse');
+  const say = word => face({ left: 'MUSE', right: 'ADB', big: '…', word, foot: 'KEEP IT PLUGGED IN', look: 'busy' });
+  try {
+    if (state.demo) {
+      for (const [id, detail] of [['m-link', 'Android 15'], ['m-app', 'Muse'], ['m-wifi', 'online'], ['m-token', 'stored']]) { row(id, 'now', 'working'); await wait(500); row(id, 'ok', detail); }
+      return finish(true);
+    }
+    say('Waiting for Android'); row('m-link', 'now', 'waiting for the R1 to start');
+    const adb = await android();
+    if (skipped) return adb.close();
+    while (await adb.shell('getprop sys.boot_completed') !== '1') await wait(2000);
+    const screen = await adb.shell('wm size');
+    if (!screen.includes('480x640')) throw new Error('That device is not an R1 (its screen is ' + screen + '). Nothing was installed.');
+    row('m-link', 'ok', 'Android ' + await adb.shell('getprop ro.build.version.release'));
+    log('OK', 'R1 reached over adb.');
+
+    say('Installing Muse'); row('m-app', 'now', 'fetching the app');
+    let apk = await fetch('muse.apk').then(reply => reply.ok ? reply.blob() : null).catch(() => null);
+    if (apk && await apk.slice(0, 2).text() !== 'PK') apk = null;
+    if (!apk) {
+      $('m-apk').hidden = false;
+      apk = await new Promise(done => { $('m-apk-in').onchange = event => event.target.files[0] && done(event.target.files[0]); });
+      $('m-apk').hidden = true;
+    }
+    await adb.install(apk, part => row('m-app', 'now', Math.round(part * 100) + '% sent'));
+    row('m-app', 'now', 'granting permissions');
+    for (const grant of GRANTS) await adb.shell(`pm grant ${PKG} android.permission.${grant}`);
+    await adb.shell(`cmd appops set ${PKG} SCHEDULE_EXACT_ALARM allow`);
+    await adb.shell(`dumpsys deviceidle whitelist +${PKG}`);
+    const service = `${PKG}/${PKG}.SideButtonService`, on = await adb.shell('settings get secure enabled_accessibility_services');
+    if (!on.includes(service)) await adb.shell('settings put secure enabled_accessibility_services ' + (on && on !== 'null' ? on + ':' + service : service));
+    await adb.shell('settings put secure accessibility_enabled 1');
+    await adb.shell(`cmd notification allow_listener ${PKG}/${PKG}.MusicListener`);
+    await adb.shell(`cmd package set-home-activity ${PKG}/.MainActivity`);
+    await adb.shell(`am start -n ${PKG}/.MainActivity`);
+    const version = (await adb.shell(`dumpsys package ${PKG}`)).match(/versionName=(\S+)/);
+    row('m-app', 'ok', 'Muse ' + (version ? version[1] : '') + ', set as the home screen');
+    log('OK', 'Muse installed and set as the home screen.');
+
+    say('Join Wi-Fi on the R1'); row('m-wifi', 'now', 'waiting for the R1 to join a network');
+    const online = async () => (await adb.shell('cmd wifi status')).includes('Wifi is connected to');
+    const quote = word => "'" + word.replace(/'/g, "'\\''") + "'";
+    let join = null;
+    $('m-wifi-ask').onsubmit = event => { event.preventDefault(); if ($('m-ssid').value.trim()) join = { name: $('m-ssid').value.trim(), pass: $('m-pass').value }; $('m-pass').value = ''; };
+    for (let tries = 0; !await online(); tries++) {
+      if (skipped) return adb.close();
+      if (!tries) {
+        await adb.shell('cmd wifi set-wifi-enabled enabled'); await adb.shell('cmd wifi start-scan'); await wait(3000);
+        const names = new Set((await adb.shell('cmd wifi list-scan-results')).split('\n').map(line => (line.match(/^\s*\S+\s+\d+\s+-?\d+\s+\S+\s+(.*?)\s+\[/) || [])[1]).filter(Boolean));
+        $('m-ssids').replaceChildren(...[...names].map(name => Object.assign(document.createElement('option'), { value: name })));
+        $('m-wifi-ask').hidden = false; toast('Your turn: put the R1 on Wi-Fi');
+      }
+      if (join) {
+        row('m-wifi', 'now', 'joining ' + join.name); $('m-note').textContent = '';
+        await adb.shell('cmd wifi connect-network ' + quote(join.name) + (join.pass ? ' wpa2 ' + quote(join.pass) : ' open'));
+        join = null;
+        for (let checks = 0; checks < 8 && !await online(); checks++) await wait(2000);
+        if (!await online()) { $('m-note').textContent = 'The R1 did not get on that network. Check the name and password, or join on the R1 itself.'; row('m-wifi', 'now', 'waiting for the R1 to join a network'); }
+        continue;
+      }
+      await wait(2000);
+    }
+    $('m-wifi-ask').hidden = true; row('m-wifi', 'ok', 'online'); log('OK', 'R1 is on Wi-Fi.');
+
+    say('SDK token'); row('m-token', 'now', 'waiting for a token');
+    const stored = () => adb.shell(`run-as ${PKG} sh -c 'test ! -e files/pending-sdk-token && test -s no_backup/credentials.enc && echo yes'`);
+    while (await stored() !== 'yes') {
+      $('m-token-ask').hidden = false; toast('Your turn: paste a Muse SDK token');
+      await new Promise(done => { $('m-token-ask').onsubmit = event => { event.preventDefault(); if ($('m-token-in').value.trim()) done(); }; });
+      if (skipped) return adb.close();
+      const token = new TextEncoder().encode($('m-token-in').value.trim());
+      $('m-token-in').value = ''; $('m-note').textContent = ''; row('m-token', 'now', 'sending');
+      await adb.run(`exec:run-as ${PKG} sh -c 'umask 077; mkdir -p files; head -c ${token.length} > files/pending-sdk-token'`, token);
+      token.fill(0);
+      await adb.shell('input keyevent KEYCODE_HOME'); await wait(1000);
+      await adb.shell(`am start -n ${PKG}/.MainActivity`); await wait(3000);
+      if (await stored() !== 'yes') { $('m-note').textContent = 'Muse on the R1 has not taken that token. Check it and send it again.'; row('m-token', 'now', 'waiting for a token'); }
+    }
+    $('m-token-ask').hidden = true; row('m-token', 'ok', 'stored on the R1'); log('OK', 'SDK token stored on the R1.');
+    await adb.close();
+    toast('Muse is set up. Pair it from your phone.');
+    finish(true);
+  } catch (error) {
+    if (skipped) return;
+    log('ERR', error.message); $('m-note').textContent = 'Stopped: ' + error.message;
+    pill('bad', 'Stopped', 'Stopped'); face({ left: 'STOP', big: '!', word: 'Stopped', foot: 'SEE THE LOG' });
+  }
+}
+
+// An R1 that is already on Android can be sent to fastboot from here, with no terminal.
+$('to-fastboot').onclick = async () => {
+  try {
+    const adb = await Adb.request();
+    log('INFO', 'Restarting the R1 into fastboot.'); await adb.bootloader();
+    toast('The R1 is restarting. When it shows FASTBOOT mode, select Connect R1.');
+  } catch (error) { if (error.name !== 'NotFoundError') { log('ERR', error.message); toast(error.message); } }
+};
+$('muse-only').onclick = () => muse();
 
 face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', look: 'dash' });
 show('connect');
