@@ -10,6 +10,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 
@@ -20,6 +22,7 @@ class SideButtonService : AccessibilityService() {
     private val volumeKeys = mutableMapOf<Int, Long>()
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
+    private val vibrator by lazy { getSystemService(Vibrator::class.java) }
     private var acceptAfter = 0L
     private var pressedActivity: MainActivity? = null
     private var recordingActivity: MainActivity? = null
@@ -135,7 +138,7 @@ class SideButtonService : AccessibilityService() {
             SideButtonGesture.Action.HOLD -> {
                 val activity = pressedActivity
                 if (activity != null && MainActivity.foreground === activity) {
-                    if (activity.beginSideButtonRecording()) recordingActivity = activity
+                    if (activity.beginSideButtonRecording()) { recordingActivity = activity; buzzOnRecordStart() }
                 } else {
                     // Returning Home never opens the microphone on this same press.
                     startActivity(Intent(this, MainActivity::class.java).apply {
@@ -183,7 +186,17 @@ class SideButtonService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /** One short buzz when a hold starts recording, so the start registers in the hand, not only on screen.
+     *  Only when the owner turns it on (Settings > Device > Buzz on hold; off by default). */
+    private fun buzzOnRecordStart() {
+        if (!getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("buzz_on_hold", false)) return
+        val v = vibrator ?: return
+        if (v.hasVibrator()) v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, RECORD_START_MS, RECORD_START_GAP_MS, RECORD_START_MS), -1))
+    }
+
     companion object {
+        private const val RECORD_START_MS = 100L
+        private const val RECORD_START_GAP_MS = 100L
         internal var instance: SideButtonService? = null
             private set
 
