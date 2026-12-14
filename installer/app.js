@@ -134,12 +134,15 @@ async function check() {
   $('checks').innerHTML = ''; state.checks = {}; state.files = null; $('file-row').classList.toggle('done', state.demo);
   pill('busy', 'Preflight verification', 'Preflight');
   face({ left: 'CHECK', right: 'CIPHER', big: 'SCAN', word: 'Verifying', foot: 'PREFLIGHT', percent: 30, look: 'busy' });
-  const names = { product: 'Device is a Rabbit R1', unlocked: 'Bootloader unlocked', 'current-slot': 'Active slot is A' };
+  const names = { product: 'Device is a Rabbit R1', unlocked: 'Bootloader unlocked' };
   for (const [name, wanted] of Object.entries(recipe.require)) {
     const got = await getvar(name);
     if (state.demo) await wait(350);
     mark(name, names[name] || name, got === wanted, name + ': ' + (got ?? 'no answer'));
   }
+  // The install goes to whichever slot the R1 starts from, so the parts that already start it are left alone.
+  state.slot = await getvar('current-slot');
+  mark('slot', 'Active slot found', state.slot === 'a' || state.slot === 'b', 'installing to slot ' + String(state.slot ?? 'unknown').toUpperCase());
   $('locked-help').hidden = state.checks.unlocked !== false;
   mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
 }
@@ -195,7 +198,7 @@ async function reconnect(userspace) {
   }
 }
 
-const short = step => step.chip || (step.partition ? step.partition.replace(/_a$/, '') : step.op);
+const short = step => step.chip || (step.partition ? step.partition.replace('_{slot}', '') : step.op);
 
 $('start').onclick = async () => {
   show('run');
@@ -208,13 +211,14 @@ $('start').onclick = async () => {
   const finished = [];
   try {
     for (const [i, step] of steps.entries()) {
-      const title = step.say || (step.op === 'flash' ? 'Writing ' + step.partition : step.op === 'erase' ? 'Erasing ' + step.partition : 'Checking');
+      const named = step.partition?.replace('{slot}', state.slot ?? 'a');
+      const title = step.say || (step.op === 'flash' ? 'Writing ' + named : step.op === 'erase' ? 'Erasing ' + named : 'Checking');
       $('chip-' + i).className = 'now'; $('run-title').textContent = title;
       const overall = fraction => {
         const percent = Math.round((i + fraction) / steps.length * 100);
         $('bar').style.width = percent + '%'; $('pct').textContent = $('badge').textContent = percent + '%';
         $('pill').lastElementChild.textContent = 'Flashing CipherOS · ' + percent + '%';
-        face({ left: 'FLASH', right: 'SLOT A', big: percent + '%', word: title, foot: 'DO NOT UNPLUG', percent, look: 'busy' });
+        face({ left: 'FLASH', right: 'SLOT ' + String(state.slot).toUpperCase(), big: percent + '%', word: title, foot: 'DO NOT UNPLUG', percent, look: 'busy' });
       };
       overall(0); log('INFO', title);
       if (state.demo) { for (let p = 0; p <= 1; p += .25) { overall(p); await wait(220); } }
@@ -246,6 +250,7 @@ async function patched(image, { offset, from, to }) {
 }
 
 async function run(step, progress) {
+  step = { ...step, partition: step.partition?.replace('{slot}', state.slot), is: step.is?.replace('{slot}', state.slot) };
   const link = () => state.link;
   if (step.op === 'mode') {
     if (await link().getvar('is-userspace') === step.userspace) return;
