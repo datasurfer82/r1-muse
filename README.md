@@ -130,7 +130,7 @@ The app checks for a newer release once a day and shows it under **Settings > Ve
 
 ## Status
 
-Tested on one R1 with one Muse account. Report problems as issues. See [Known Limitations](docs/setup.md#known-limitations).
+Tested on one R1 with one Muse account. Report problems and request features as [issues](https://github.com/datasurfer82/r1-muse/issues), or message [@datasurfer82 on X](https://x.com/datasurfer82). Pull requests are welcome. See [Known Limitations](docs/setup.md#known-limitations).
 
 ## Credits
 
