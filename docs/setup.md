@@ -1,6 +1,8 @@
 # Setup
 
-Installs and configures the app on an R1 that runs Android. For an R1 on rabbitOS, see [Install Android](install-android.md) first.
+Installs and configures the app on an R1 that runs Android. For an R1 on rabbitOS, see [Install CipherOS](install-cipheros.md) first.
+
+The [browser installer](https://r1-muse.pages.dev/) does steps 1, 2 and 4 by itself, on an R1 that runs CipherOS too: select **Connect R1**, then **Set up Muse only**.
 
 ## 1. Install the App
 
@@ -16,7 +18,8 @@ scripts/install.sh
 | Grants | Microphone, camera, location, notifications, Bluetooth, exact alarms. |
 | Enables | Side-button service, now-playing access, background connection. |
 | Sets | The app as the home screen. |
-| Does not | Uninstall, clear data, reboot, or change the lock screen. |
+| Sets | The display density to 200, and the swipe lock screen off. |
+| Does not | Uninstall, clear data or reboot. |
 
 Run it again to update.
 
@@ -35,7 +38,9 @@ The app stores the token encrypted with an Android Keystore key and deletes the 
 
 ## 3. Pair
 
-1. On the R1, swipe up from the bottom edge and open **Settings**.
+When a new token arrives, the R1 opens pairing by itself: continue at step 3. To open it by hand:
+
+1. On the R1, hold an empty part of the screen.
 2. Select **Pair with Muse** and allow Bluetooth.
 3. In the Muse phone app, open **Settings > Devices** and turn on **Developer mode**.
 4. Add the gadget with the name shown on the R1. The pairing window is two minutes.
@@ -43,6 +48,8 @@ The app stores the token encrypted with an Android Keystore key and deletes the 
 After pairing, the R1 connects over its own Wi-Fi or LTE. The avatar appears within about a minute.
 
 ## 4. Install the Side-Button Key Map
+
+LineageOS only. On CipherOS the key map is written with the system: see [Install CipherOS](install-cipheros.md).
 
 Android treats the side button as a power key by default. Hold-to-talk requires a key map. The installation needs temporary root access and one reboot.
 

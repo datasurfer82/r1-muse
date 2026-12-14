@@ -24,20 +24,26 @@ Run `adb devices` and `fastboot devices`.
 |---|---|---|
 | `adb devices` lists it as `device`, `adb shell wm size` says 480x640 | Android is installed | Step 3 |
 | Listed as `unauthorized` | Android, prompt not accepted | Ask the owner to accept the prompt on the R1 |
-| Nothing in adb, R1 shows rabbitOS | Stock | Step 2 |
+| Nothing in adb, R1 shows rabbitOS | Stock | Step 2. The bootloader must be unlocked first |
 | Listed by `fastboot devices` | Bootloader | Step 2, part way through; ask the owner how it got there |
 
 On stock rabbitOS the R1 does not offer adb at all. That is normal.
 
 ## Step 2: Install Android (Destructive, Owner Approves Each Step)
 
-Follow [docs/install-android.md](docs/install-android.md) exactly. Before you start, tell the owner in plain words:
+Follow the manual route in [docs/install-cipheros.md](docs/install-cipheros.md) exactly. The owner unlocks the
+bootloader themselves with rabbit's official procedure, linked there. The owner can also do the whole install
+without an agent at [r1-muse.pages.dev](https://r1-muse.pages.dev/): say so. [docs/install-android.md](docs/install-android.md)
+is the older LineageOS route; use it only if the owner asks for it.
 
-- Everything on the R1 is erased, and rabbitOS is gone unless they keep their own backup.
-- Rabbit publishes no restore image for recent firmware, so the backup of their own unit is the only way back.
+Before you start, tell the owner in plain words:
+
+- Everything on the R1 is erased.
+- Unlocking the bootloader voids rabbit's warranty. rabbit's Flash Tool restores rabbitOS.
+- USB debugging stays on and asks for no approval on CipherOS.
 - A mistake can leave the device unable to boot.
 
-Do not go on without a clear yes. Take the backup first and check it. Stop at every stop condition in the guide;
+Do not go on without a clear yes. Stop at every stop condition in the guide;
 do not improvise with other partitions, other slots or older images.
 
 ## Step 3: Install and Configure the App
@@ -48,8 +54,9 @@ do not improvise with other partitions, other slots or older images.
 2. If it says credentials are missing: the owner creates an SDK token at `gadgets.muse.ai/settings/sdk-tokens`
    and runs `scripts/import-token.sh` themselves. Then they pair from the Muse phone app
    ([docs/setup.md](docs/setup.md), step 3).
-3. If it says the side-button key map is missing: [docs/setup.md](docs/setup.md), step 4. It needs the owner
-   to switch Rooted debugging on and off and it reboots the R1, so ask first.
+3. If it says the side-button key map is missing: on CipherOS the key map belongs in the system image
+   ([docs/install-cipheros.md](docs/install-cipheros.md), manual step 1). On LineageOS, [docs/setup.md](docs/setup.md),
+   step 4: it needs the owner to switch Rooted debugging on and off and it reboots the R1, so ask first.
 4. Check it works: the avatar appears within a minute of pairing; holding the side button shows the listening
    mark; a spoken question gets an answer. Ask the owner to try it and tell you what happened.
 

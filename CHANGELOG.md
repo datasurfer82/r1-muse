@@ -1,5 +1,33 @@
 # Release Log
 
+## 1.6.1 (2026-12-14)
+
+### Browser Installer
+
+- [r1-muse.pages.dev](https://r1-muse.pages.dev/) installs CipherOS 6 and the app on an R1 from the Chrome browser over USB. Its source is in `installer/`.
+- The page finds an R1 in fastboot or running Android. It installs to the slot the R1 is on.
+- After the system, the page installs the app, applies its settings, joins Wi-Fi and sends the SDK token to the R1. The archive and the token are not uploaded.
+- An R1 with a locked bootloader is not changed. The page links rabbit's unlock procedure.
+
+### CipherOS 6
+
+- The default system is CipherOS 6 (Android 15): [Install CipherOS](docs/install-cipheros.md). The bootloader unlock is rabbit's official procedure.
+- The side-button key map is written with the system. No root access is needed.
+- [Install LineageOS](docs/install-android.md) stays as the older route.
+
+### App
+
+- When a new SDK token arrives, the R1 opens pairing by itself, also after the gadget was removed on the phone, and also when the screen was locked or dark at that moment.
+- Locked view: the avatar sits on the bottom edge instead of being cut off.
+- `scripts/install.sh` sets the display density to 200 and turns the swipe lock screen off.
+
+## 1.6 (2026-12-12)
+
+- Sound modes: **All**, **Own only** and **Silent**. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki).
+- Settings for the upside-down tumble and for messages Muse sends without a voice. Sleep keeps the link to Muse. Contributed by [Aleloca](https://github.com/Aleloca).
+- Italian as a display and spoken language. Avatar clips play from memory. [Linux guide](docs/install-android-linux.md). Contributed by [dotwizzy](https://github.com/dotwizzy).
+- Muse's filler activity labels are no longer shown.
+
 ## 1.5 (2026-12-10)
 
 ### Spaces

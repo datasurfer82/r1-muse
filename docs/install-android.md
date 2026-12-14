@@ -1,4 +1,6 @@
-# Install Android
+# Install LineageOS
+
+The older route. The default route is [Install CipherOS](install-cipheros.md), which uses rabbit's official bootloader unlock and installs from the browser.
 
 Replaces rabbitOS on a Rabbit R1 with LineageOS 21 (Android 14). The procedure is recorded from two installs on two units. It is not verified on other units or firmware versions.
 

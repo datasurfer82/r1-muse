@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs the app on a Rabbit R1 that already runs Android (LineageOS GSI) and applies the settings it needs.
-# Safe to run again: it never uninstalls, never clears data, never reboots and never touches the lock screen.
+# Installs the app on a Rabbit R1 that already runs Android (CipherOS or LineageOS) and applies the settings it needs.
+# Safe to run again: it never uninstalls, never clears data and never reboots. It turns the swipe lock screen off.
 #
 #   scripts/install.sh [path/to/app.apk]
 #

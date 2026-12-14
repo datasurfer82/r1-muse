@@ -47,7 +47,7 @@
         <li><b>It erases the R1</b>The bootloader must be unlocked first. The page checks, and shows how.</li>
       </ul>
       <div class="row mid"><button class="go" id="begin">Get Started →</button><button class="ghost" data-go="recovery">Before you start</button></div>
-      <p class="hint legal">An independent community project, not affiliated with, endorsed by or sponsored by rabbit inc., Meta or the CipherOS project.<br>rabbit r1 and rabbitOS are trademarks of rabbit inc. Meta and Muse are trademarks of Meta Platforms, Inc. Other names belong to their owners. The R1 drawing is our own. The avatar is a Muse user's own, shown with their permission.</p>
+      <p class="hint legal">An independent community project, not affiliated with, endorsed by or sponsored by rabbit inc., Meta or the CipherOS project.<br>rabbit r1 and rabbitOS are trademarks of rabbit inc. Meta and Muse are trademarks of Meta Platforms, Inc. Other names belong to their owners. The R1 drawing is our own. The avatar is a Muse user's own, shown with their permission.<br>Built on <a href="https://github.com/cameronapak/muse-r1" target="_blank" rel="noopener">muse-r1</a> by Cameron Pak. Source and full credits: <a href="https://github.com/datasurfer82/r1-muse" target="_blank" rel="noopener">github.com/datasurfer82/r1-muse</a>.</p>
       <p class="note" id="support"></p>
     </div>
   </section>
@@ -94,8 +94,8 @@
           </div>
           <label class="file" id="file-row">
             <input type="file" id="archive" accept=".zip">
-            <b>Choose the CipherOS 6 archive</b>
-            <small>Download <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project first.</small>
+            <b>Select here to choose the CipherOS 6 file from your computer</b>
+            <small>Not downloaded yet? Get <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project first (2 GB), then come back and choose it here.</small>
           </label>
           <label class="tick"><input type="checkbox" id="backup"><span><b>Backup confirmed</b><small>I have a checked backup of this R1's own partitions.</small></span></label>
           <label class="tick word"><span><b>Type INSTALL to continue</b><small>This erases everything on the R1 and replaces its system.</small></span><input type="text" id="word" autocomplete="off" spellcheck="false" placeholder="INSTALL"></label>
@@ -174,6 +174,7 @@
           <li>The R1 now says <b>In Muse on your phone, add a gadget</b>. Open <b>Muse</b> on your phone, add a gadget, and choose the R1 from the list.</li>
           <li>Pairing stays open for two minutes. If the R1 says <b>Pairing closed</b>, press and hold an empty part of its screen and choose <b>Pair with Muse</b>.</li>
           <li>When the R1 shows your avatar, hold the side button and talk.</li>
+          <li>USB debugging stays on, so this page can update the R1 later. To switch it off, open <b>Settings &gt; System &gt; Developer options</b> on the R1.</li>
         </ol>
         <ol class="how wide" id="done-manual" hidden>
           <li>If the R1 shows <b>Can't load Android system</b>, choose <b>Factory data reset</b> with the wheel and the side button. It then starts normally.</li>

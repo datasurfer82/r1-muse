@@ -4,6 +4,16 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
+## New in 1.6.1
+
+| Feature | Description |
+|---|---|
+| Browser installer | [r1-muse.pages.dev](https://r1-muse.pages.dev/) installs Android and Muse on an R1 from the Chrome browser, with no tools to install. |
+| CipherOS 6 | The default system is now CipherOS 6 (Android 15), with rabbit's official bootloader unlock. See [Install CipherOS](docs/install-cipheros.md). LineageOS stays supported. |
+| Pairing | When a new SDK token arrives, the R1 opens pairing by itself. |
+| Locked view | The avatar sits on the bottom edge of the locked view instead of being cut off. |
+| Display | `scripts/install.sh` sets the display size the app is drawn for and turns the swipe lock screen off. |
+
 ## New in 1.6
 
 | Feature | Description |
@@ -64,15 +74,30 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 
 ## Requirements
 
-- Rabbit R1.
-- Mac or Linux computer with a USB data cable.
-- `adb` and `fastboot` from [Android platform-tools](https://developer.android.com/tools/releases/platform-tools).
+- Rabbit R1 with an unlocked bootloader. rabbit documents the unlock: [Unlock bootloader rabbit r1](https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1).
+- Computer with a USB-C data cable.
+- Browser route: the Chrome browser.
+- Agent and manual routes: `adb` and `fastboot` from [Android platform-tools](https://developer.android.com/tools/releases/platform-tools).
 - Muse account with access to SDK tokens at `gadgets.muse.ai`.
 - Muse phone app, for pairing.
 
-**Warning:** Installing Android erases the R1 and can leave it unable to boot. See [Risks](docs/install-android.md#risks).
+**Warning:** Installing Android erases the R1 and can leave it unable to boot. See [Risks](docs/install-cipheros.md#risks).
 
 ## Installation
+
+| Route | For |
+|---|---|
+| [In the browser](#in-the-browser) | The shortest route. No tools to install. |
+| [With a coding agent](#with-a-coding-agent) | An agent runs the commands and asks before each step that erases data. |
+| [Manual](#manual) | The commands, step by step. |
+
+### In the Browser
+
+1. Unlock the bootloader with rabbit's procedure.
+2. Open [r1-muse.pages.dev](https://r1-muse.pages.dev/) in Chrome.
+3. Connect the R1 by USB and follow the page.
+
+The page installs CipherOS 6 and the app, joins Wi-Fi and sends the SDK token to the R1. Pairing from the phone stays manual. Details in [Install CipherOS](docs/install-cipheros.md#in-the-browser).
 
 ### With a Coding Agent
 
@@ -81,13 +106,13 @@ Setup steps are in [Phone Link](docs/setup.md#phone-link). 1.2 added live calls 
 3. Connect the R1 by USB.
 4. Enter: `Set up my Rabbit R1 with this repository.`
 
-The agent follows [AGENTS.md](AGENTS.md). It asks before any step that erases data. Three steps stay manual: accepting the USB debugging prompt on the R1, entering the SDK token, and pairing from the phone.
+The agent follows [AGENTS.md](AGENTS.md). It asks before any step that erases data. Three steps stay manual: unlocking the bootloader, entering the SDK token, and pairing from the phone.
 
 ### Manual
 
 | R1 State | Guide |
 |---|---|
-| rabbitOS | [Install Android](docs/install-android.md), then [Setup](docs/setup.md) |
+| rabbitOS | [Install CipherOS](docs/install-cipheros.md), then [Setup](docs/setup.md). Older route: [Install LineageOS](docs/install-android.md). |
 | Android | [Setup](docs/setup.md) |
 
 ## Updating
