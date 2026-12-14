@@ -79,8 +79,8 @@ To remove the key map: turn on **Rooted debugging**, run `adb root`, delete `/da
 | Tap side button during a call, or the End button | Ends the call. |
 | Hold side button and turn the wheel | Volume. |
 | Tap or stroke the avatar | The avatar reacts. |
-| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, Spaces, games, settings. **Settings > Appearance > Tray buttons** chooses which of them show and in what order; settings always shows. |
-| Turn the R1 upside down | The avatar tumbles and the screen rotates, if **Settings > Appearance > Rotation** allows it. |
+| Swipe up from the bottom edge | Opens the tray: camera, voice notes, conversation, Spaces, games, settings. **Settings > Display > Tray buttons** chooses which of them show and in what order; settings always shows. |
+| Turn the R1 upside down | The avatar tumbles and the screen rotates, if **Settings > Display > Rotation** allows it. |
 
 ## Spaces
 
@@ -101,18 +101,18 @@ The phone link lets the R1 reach Muse through the Muse phone app over Bluetooth 
 
 | Phone | Status | What the R1 needs |
 |---|---|---|
-| Android | Tested on one device, a Samsung Galaxy Z Fold 8. | Nothing more. **Settings > Agent > Android RPA bonding** stays on, and step 5 pairs the two over Bluetooth. |
+| Android | Tested on one device, a Samsung Galaxy Z Fold 8. | Nothing more. **Settings > Muse > Android RPA bonding** stays on, and step 5 pairs the two over Bluetooth. |
 | iPhone | Contributed by [northstar-labs-ui](https://github.com/northstar-labs-ui). Tested on an iPhone 16 Pro. | A fixed Bluetooth address on the R1: see [Persistent Public BLE Address](ble-public-address.md). The R1 then skips the Bluetooth pairing in step 5. |
 | iPad | Setup does not complete yet. | |
 
 Setting up the phone link replaces the R1's pairing. The R1 gets a new token and keeps its own connection to Muse.
 
-1. On the R1, open **Settings > Agent** and select **Phone link**. Allow Bluetooth. The R1 shows the gadget name to look for, `MuseGadget-` followed by six characters.
+1. On the R1, open **Settings > Muse** and select **Phone link**. Allow Bluetooth. The R1 shows the gadget name to look for, `MuseGadget-` followed by six characters.
 2. In the Muse phone app, open **Settings > Devices** and add a gadget. Select the name from step 1.
 3. On the R1, select **Confirm** in the **Pair with Muse** box.
 4. In the phone app, skip the Wi-Fi step. Select replace if the app asks.
 5. A Bluetooth pairing code appears on the phone and on the R1. Select **Pair** on both within 30 seconds. If the code appears twice, accept it twice. On an R1 with a fixed Bluetooth address no code appears.
-6. Check **Settings > Agent > Phone link** on the R1. It reads **On. Phone connected**.
+6. Check **Settings > Muse > Phone link** on the R1. It reads **On. Phone connected**.
 
 | Situation | Behaviour |
 |---|---|
@@ -126,11 +126,14 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 
 | Setting | Location | Effect |
 |---|---|---|
-| Without Muse's voice | **Settings > Agent > Without Muse's voice** on the R1 | Muse has audio in its own voice only for a reply to something said on the R1. A message it sends unprompted has none, and a download can fail. **System voice** (default) reads such a message in Android's voice, in the display language. **Text only** shows it without reading it. |
-| Ignored from Muse | **Settings > Agent > Ignored from Muse** on the R1 | Lists the commands, event types and cards Muse sent that the app does not handle, with counts. A card is listed by its kind when the app can neither draw it nor show text in its place. A new entry means Muse offers something the app lacks. |
-| Rotation | **Settings > Appearance > Rotation** on the R1 | Whether the avatar tumbles over and the screen turns when the R1 is held upside down. **System** (default) follows Android's auto-rotate switch, so the rotation lock stops it. **On** always does it. **Off** never does. |
-| Avatar size | **Settings > Appearance > Avatar size** on the R1 | Steps from **Full height**, where the avatar fills the screen top to bottom and a wide avatar loses its sides, to **Whole avatar**, where all of it shows. |
-| Avatar shape | **Settings > Appearance > Avatar shape** on the R1 | Applies to avatars whose animation has a light backdrop. Sets the cutout shape (circle, squircle, rounded, square) and how much of the backdrop is cut. Avatars on a black backdrop fill the screen and are not cut. |
+| Without Muse's voice | **Settings > Voice and sound > Without Muse's voice** on the R1 | Muse has audio in its own voice only for a reply to something said on the R1. A message it sends unprompted has none, and a download can fail. **System voice** (default) reads such a message in Android's voice, in the display language. **Text only** shows it without reading it. |
+| Ignored from Muse | **Settings > Muse > Ignored from Muse** on the R1 | Lists the commands, event types and cards Muse sent that the app does not handle, with counts. A card is listed by its kind when the app can neither draw it nor show text in its place. A new entry means Muse offers something the app lacks. |
+| Conversation | **Settings > Display > Conversation** on the R1 | The layout of the conversation page. **Charm** (default): centred bubbles, with the avatar small at the bottom centre. **Sides**: the owner's bubbles on the right, Muse's on the left, with the avatar small in the top right corner. |
+| Follow-up window | **Settings > Device > Follow-up window** on the R1 | How long after a question asked on the R1 a reply to something typed elsewhere is still spoken: **15 mins** (default) or **2 mins**. |
+| Buzz on hold | **Settings > Device > Buzz on hold** on the R1 | A short buzz when a side-button hold starts recording. Off by default. |
+| Rotation | **Settings > Display > Rotation** on the R1 | Whether the avatar tumbles over and the screen turns when the R1 is held upside down. **System** (default) follows Android's auto-rotate switch, so the rotation lock stops it. **On** always does it. **Off** never does. |
+| Avatar size | **Settings > Display > Avatar size** on the R1 | Steps from **Full height**, where the avatar fills the screen top to bottom and a wide avatar loses its sides, to **Whole avatar**, where all of it shows. |
+| Avatar shape | **Settings > Display > Avatar shape** on the R1 | Applies to avatars whose animation has a light backdrop. Sets the cutout shape (circle, squircle, rounded, square) and how much of the backdrop is cut. Avatars on a black backdrop fill the screen and are not cut. |
 | No lock screen | `adb shell locksettings set-disabled true` | A tap wakes directly into the app. Removes lock-screen protection. |
 | Wireless debugging | `adb tcpip 5555`, then `adb connect <R1 address>:5555` | adb without the cable. |
 
@@ -168,7 +171,7 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 | "Couldn't connect to Muse" or "Your Muse is asleep" | The Muse machine sleeps after idle minutes. The app retries. Opening the Muse phone app wakes it. |
 | Avatar stays a grey disc | Same cause. The avatar downloads after the first connection. |
 | The camera stays facing down and does not turn | The R1 turns the camera itself when the camera opens: back by default, front with the wheel. If it does not, open the camera while running `adb logcat | grep m35774`. Lines with `run` and `done` mean the motor was driven. Report the result with the output of `adb shell getprop ro.vendor.build.fingerprint`. |
-| The new avatar shows, then the old one returns | Open **Settings > Agent > Refresh avatar**. Fixed in 1.2.1. |
+| The new avatar shows, then the old one returns | Open **Settings > Muse > Refresh avatar**. Fixed in 1.2.1. |
 | Side button does nothing | Run `scripts/install.sh` again and read its checks. Force-stopping the app turns the service off. |
 | No song shown | On the R1, open **Settings > Music controls** and allow access. |
 | Install fails with a signature error | A build signed with another key is installed. Replacing it requires uninstalling, which removes the pairing. |

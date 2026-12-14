@@ -1,6 +1,6 @@
 {
-  "installer": "1.3.4",
-  "app": "1.6.1",
+  "installer": "1.3.5",
+  "app": "1.7",
   "name": "CipherOS 6",
   "archive": {
     "name": "CipherOS-6.0-ALTAIR-cipher_r1-20250316-1965-BETA-OFFICIAL-GAPPS-images.zip",

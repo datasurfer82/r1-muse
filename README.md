@@ -4,6 +4,21 @@ An unofficial Android app that runs Muse on a Rabbit R1. It replaces the home sc
 
 Not affiliated with Meta or Rabbit.
 
+## New in 1.7
+
+| Feature | Description |
+|---|---|
+| Settings | Settings are five pages with a search field, switches and lists of values. Contributed by [Aleloca](https://github.com/Aleloca). |
+| Conversation style | A setting chooses the conversation layout: **Charm** (default) or **Sides**, with bubbles left and right and the avatar in a corner. The Sides layout was contributed by [Aleloca](https://github.com/Aleloca). |
+| Call screen | The avatar fills the screen during a live call, with a timer and a hang-up button. Contributed by [Aleloca](https://github.com/Aleloca). |
+| Call record | What the owner says on a live call appears in the conversation, with Muse's answers under it. Contributed by [Aleloca](https://github.com/Aleloca). |
+| Tray buttons | A setting chooses which buttons the tray shows, and their order. Contributed by [Aleloca](https://github.com/Aleloca). |
+| Ignored cards | Cards the app cannot show are counted under **Ignored from Muse**. Contributed by [Aleloca](https://github.com/Aleloca). |
+| Replies from elsewhere | A reply to a message typed on the phone or the web is no longer spoken as the R1's own. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki). |
+| Follow-up window | A setting for how long such a reply is still spoken after a question on the R1: 15 or 2 minutes. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki). |
+| Buzz on hold | An optional buzz when a side-button hold starts recording. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki). |
+| Screen during a call | The screen stays on for the length of a call. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki). |
+
 ## New in 1.6.1
 
 | Feature | Description |

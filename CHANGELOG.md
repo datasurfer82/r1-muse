@@ -1,5 +1,30 @@
 # Release Log
 
+## 1.7 (2026-12-14)
+
+### Settings
+
+- Settings are five pages (Voice and sound, Display, Muse, Device, About) with a search field. A value that is on or off is a switch. A setting with a few named values opens a list of them. Contributed by [Aleloca](https://github.com/Aleloca).
+- New setting, **Settings > Display > Tray buttons**: which buttons the tray shows, and their order. Contributed by [Aleloca](https://github.com/Aleloca).
+- Italian for the Rotation and Without Muse's voice settings. Contributed by [Aleloca](https://github.com/Aleloca).
+
+### Conversation
+
+- New setting, **Settings > Display > Conversation**. **Charm** (default) keeps centred bubbles with the avatar small at the bottom centre. **Sides** puts the owner's bubbles on the right and Muse's on the left, with the avatar small in the top right corner. The Sides layout was contributed by [Aleloca](https://github.com/Aleloca).
+- A reply to a message typed on the phone or the web is no longer spoken as if it answered the R1. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki).
+- New setting, **Settings > Device > Follow-up window**: 15 minutes (default) or 2. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki).
+- Cards the app cannot show are counted by kind under **Settings > Muse > Ignored from Muse**. Contributed by [Aleloca](https://github.com/Aleloca).
+
+### Live Calls
+
+- The avatar fills the screen during a call. One chip holds the timer and the hang-up button. Contributed by [Aleloca](https://github.com/Aleloca).
+- What the owner says on a call appears in the conversation, with Muse's answers under it. Contributed by [Aleloca](https://github.com/Aleloca).
+- The screen stays on during a call. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki).
+
+### Side Button
+
+- New setting, **Settings > Device > Buzz on hold**: a short buzz when a hold starts recording. Off by default. Contributed by [stu-kawasaki](https://github.com/stu-kawasaki).
+
 ## 1.6.1 (2026-12-14)
 
 ### Browser Installer
