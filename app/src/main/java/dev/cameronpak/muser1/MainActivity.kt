@@ -167,7 +167,9 @@ class MainActivity : MuseActivity() {
         scheduleBeat()
     }
     private val linkWanted get() = foreground === this || asleepLink
-    private val busy get() = recording || sending || museBusy || speech.hasPlayback
+    // A call counts as busy: nobody taps the screen during one, so the idle dim would
+    // otherwise take the screen away mid-call.
+    private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
     internal fun stayAwake() {
         if (!simpleMode) return
