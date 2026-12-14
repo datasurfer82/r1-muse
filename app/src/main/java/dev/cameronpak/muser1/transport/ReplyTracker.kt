@@ -105,9 +105,19 @@ internal class ReplyTracker(
         }
     }
     private val outsideSeen = mutableSetOf<String>()
+    /** The latest question asked from another surface (phone, web), not yet answered here. */
+    private var outsideQuestionId: String? = null
     private fun outside(json: JSONObject) {
         val event = json.optString("event")
         val payload = json.optJSONObject("payload") ?: return
+        if (event == "message.user") {
+            // A question asked on the phone or the web: remember it, so the streamed reply
+            // that follows can be told apart from a message Muse sends on its own (the
+            // streamed events themselves carry a blank parent).
+            val uid = payload.optString("message_id").ifBlank { json.optString("message_id") }.ifBlank { payload.optString("id") }
+            if (uid.isNotBlank() && uid != userMessageId && uid !in userIds) outsideQuestionId = uid
+            return
+        }
         if (!(event == "delta.message_done" || (event == "message.assistant" && payload.opt("display_text_ready") != false))) return
         val id = payload.optString("message_id").ifBlank { json.optString("message_id") }.ifBlank { payload.optString("id") }
         if (id.isBlank() || id in finished || id in messageIds || !outsideSeen.add(id)) return
@@ -115,9 +125,15 @@ internal class ReplyTracker(
         val text = replyText(payload)
         options(payload, id)
         val parent = payload.optString("reply_to_message_id").ifBlank { payload.optString("parent_message_id") }
+        // Streamed events carry a blank parent even when they answer a question asked
+        // elsewhere; a pending outside question marks this message as that answer.
+        val answersOutside = parent.isNotBlank() || outsideQuestionId != null
         // Field names only, to learn what Muse sends; never the content.
-        log("outside message: event=$event unprompted=${parent.isBlank()} chars=${text.length} keys=" + payload.keys().asSequence().toList())
-        if (text.isNotBlank()) onOutside(id, text, parent.isBlank())
+        log("outside message: event=$event unprompted=${!answersOutside} chars=${text.length} keys=" + payload.keys().asSequence().toList())
+        if (text.isNotBlank()) {
+            if (answersOutside) outsideQuestionId = null
+            onOutside(id, text, !answersOutside)
+        }
     }
     private var active = false
     private var acked = false
@@ -132,7 +148,7 @@ internal class ReplyTracker(
     private val pending = mutableListOf<JSONObject>()
     private var userText: String? = null
 
-    fun begin() { active = true; acked = false; userMessageId = null; userText = null; userIds.clear(); messageIds.clear(); finished.clear(); lengths.clear(); pending.clear() }
+    fun begin() { active = true; acked = false; userMessageId = null; userText = null; userIds.clear(); messageIds.clear(); finished.clear(); lengths.clear(); pending.clear(); outsideQuestionId = null }
     fun cancel() { active = false; pending.clear() }
     fun ack(text: String) {
         val json = JSONObject(text)
@@ -204,12 +220,22 @@ internal class ReplyTracker(
             if (id == userMessageId) transcriptionText(payload)?.let { text ->
                 if (text != userText) { userText = text; onUserTranscript(text) }
             }
+            if (id.isNotBlank() && id != userMessageId && id !in userIds) outsideQuestionId = id
             return
         }
         val parent = payload.optString("reply_to_message_id").ifBlank { payload.optString("parent_message_id") }
         if (id.isBlank() || id in finished) return
         if (id !in messageIds) {
-            if (parent.isNotBlank() && parent !in userIds && parent !in messageIds) { outside(json); return }
+            // A message that does not answer this turn goes to the outside path. That is clear
+            // when its parent points elsewhere. Streamed events carry a blank parent on
+            // message_start and message_done, so once this turn's own reply has finished, a
+            // new streamed message counts as outside too — starting at message_start, which
+            // must not claim the id for the reply stream — and the follow-up window in the
+            // outside path decides whether it is spoken. A stored message.assistant follow-up
+            // stays with the turn: that is how Muse's own "one sec, then the answer"
+            // follow-up arrives.
+            val laterStreamed = (event == "delta.message_start" || event == "delta.message_done") && finished.isNotEmpty()
+            if (parent !in userIds && parent !in messageIds && (parent.isNotBlank() || laterStreamed)) { outside(json); return }
             if (messageIds.size >= 16) throw ProtocolException("too many reply messages")
             messageIds.add(id)
         }
