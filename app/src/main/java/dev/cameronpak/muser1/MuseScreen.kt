@@ -131,7 +131,9 @@ internal class MuseScreen(
         if (on) { closeTray(); hideOptions(); if (page != 0) setPage(0) }
         if (tumbleStart == 0L) for (view in listOf<View>(avatarVideo, avatar)) {
             view.animate().cancel()
+            // Shrinks toward the bottom edge: the clip ends at the screen's bottom, and a centred shrink would show that cut.
             view.animate().scaleX(if (on) .62f else 1f).scaleY(if (on) .62f else 1f).alpha(if (on) .72f else 1f)
+                .translationY(if (on) view.height * .19f else 0f)
                 .setDuration(320).setInterpolator(DecelerateInterpolator()).start()
         }
         invalidate()
