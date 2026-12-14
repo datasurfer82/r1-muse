@@ -326,6 +326,8 @@ async function muse() {
     await adb.shell('settings put secure accessibility_enabled 1');
     await adb.shell(`cmd notification allow_listener ${PKG}/${PKG}.MusicListener`);
     await adb.shell(`cmd package set-home-activity ${PKG}/.MainActivity`);
+    await adb.shell('wm density 200');                   // the stock 320 draws everything oversized on this screen
+    await adb.shell('locksettings set-disabled true');   // no swipe screen: a press wakes straight into Muse
     await adb.shell(`am start -n ${PKG}/.MainActivity`);
     const version = (await adb.shell(`dumpsys package ${PKG}`)).match(/versionName=(\S+)/);
     row('m-app', 'ok', 'Muse ' + (version ? version[1] : '') + ', set as the home screen');

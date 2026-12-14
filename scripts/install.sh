@@ -78,6 +78,10 @@ sh settings put secure accessibility_enabled 1
 say "Now-playing access (shows the song that is playing)"
 sh cmd notification allow_listener $PKG/$PKG.MusicListener || echo "  (could not grant; switch it on under Settings > Music controls)"
 
+say "Display size and lock screen"
+sh wm density 200 >/dev/null || true
+sh locksettings set-disabled true >/dev/null || echo "  (a screen lock is set; left as it is)"
+
 say "Home screen"
 sh cmd package set-home-activity $PKG/.MainActivity || true
 sh am start -n $PKG/.MainActivity >/dev/null
