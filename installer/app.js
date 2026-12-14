@@ -51,8 +51,7 @@ function face({ left, right = '', big, word, foot, percent = null, look = '' }) 
 function page(name) {
   document.querySelectorAll('nav button, .page').forEach(node => node.classList.remove('on'));
   document.querySelector(`nav [data-page=${name}]`).classList.add('on'); $(name).classList.add('on');
-  if (name === 'home') $('slot-home').append($('scene'));
-  if (name === 'install') $('slot-install').append($('scene'));
+  document.body.dataset.page = name;
   // Before anything is connected, the home page shows what the R1 ends up as: a Muse on its screen.
   if (state.step === 'connect' && name === 'home') face({ left: 'MUSE', right: '● LIVE', big: '', word: '', foot: 'HOLD TO TALK', look: 'muse' });
   if (state.step === 'connect' && name === 'install') face({ left: 'R1', right: 'USB-C', big: '↑', word: 'Waiting for link', foot: 'STANDBY', look: 'dash' });
