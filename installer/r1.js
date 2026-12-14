@@ -1,10 +1,8 @@
-// The Rabbit R1 in 3D, built from simple shapes to its real proportions.
+// The Rabbit R1 in 3D, drawn from a model file, with a live screen.
 // It can be turned by dragging; the wheel spins, the camera flips and the side button presses.
 import * as THREE from 'three';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
-import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 
-const SIZE = 7.8, DEPTH = 1.3, FRONT = DEPTH / 2; // centimetres
 
 function roundedRect(width, height, radius) {
   const x = -width / 2, y = -height / 2, shape = new THREE.Shape();
@@ -39,58 +37,48 @@ export function createR1() {
   const scene = new THREE.Scene();
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .03).texture;
   scene.environmentIntensity = .7;
-  const camera = new THREE.PerspectiveCamera(24, 1, 1, 100); camera.position.set(0, 0, 23.5);
+  const camera = new THREE.PerspectiveCamera(24, 1, 1, 100); camera.position.set(0, 0, 25);
   const key = new THREE.DirectionalLight(0xffffff, 1.25); key.position.set(-4, 7, 16); scene.add(key);
   const fill = new THREE.DirectionalLight(0xffe2cc, .3); fill.position.set(9, 2, 10); scene.add(fill);
   const rim = new THREE.DirectionalLight(0xff8a3d, 1.2); rim.position.set(8, -4, -9); scene.add(rim);
 
-  const shell = new THREE.MeshPhysicalMaterial({ color: 0xff8526, roughness: .5, clearcoat: .3, clearcoatRoughness: .4 });
-  const gloss = new THREE.MeshPhysicalMaterial({ color: 0xff7d28, roughness: .12, clearcoat: 1, clearcoatRoughness: .04 });
-  const redder = new THREE.MeshPhysicalMaterial({ color: 0xea4a10, roughness: .42, clearcoat: .4, clearcoatRoughness: .3 });
-  const well = new THREE.MeshStandardMaterial({ color: 0x1a0a04, roughness: .9 });
+  // The shape is "Rabbit R1 | AI" by ItsKevin (CC BY 4.0), converted by scripts/convert-r1-model.py. See model/CREDITS.md.
+  const looks = {
+    shell: new THREE.MeshPhysicalMaterial({ color: 0xff5a14, roughness: .42, clearcoat: .5, clearcoatRoughness: .3 }),
+    gloss: new THREE.MeshPhysicalMaterial({ color: 0xff5410, roughness: .16, clearcoat: 1, clearcoatRoughness: .06 }),
+    bezel: new THREE.MeshPhysicalMaterial({ color: 0x07080a, roughness: .12, clearcoat: 1, clearcoatRoughness: .05 }),
+    black: new THREE.MeshPhysicalMaterial({ color: 0x08090b, roughness: .25, clearcoat: .8 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x8d9096, roughness: .3, metalness: .9 }),
+    button: new THREE.MeshPhysicalMaterial({ color: 0xf1ede6, roughness: .35, clearcoat: .5 }),
+    clear: new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .05, transparent: true, opacity: .04, clearcoat: 1, depthWrite: false }),
+  };
+  for (const look of Object.values(looks)) look.side = THREE.DoubleSide;
   const model = new THREE.Group(); scene.add(model);
+  const rig = new THREE.Group(); rig.scale.setScalar(.1); rig.position.set(.086, -.021, 0); model.add(rig); // the file is in millimetres
   const parts = {};
 
-  const art = Object.assign(document.createElement('canvas'), { width: 420, height: 560 });
+  const art = Object.assign(document.createElement('canvas'), { width: 420, height: 616 });
   const picture = new THREE.CanvasTexture(art); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8;
 
-  model.add(slab(SIZE, SIZE, DEPTH, .95, .22, shell));
-  const put = (mesh, x, y, z) => { mesh.position.set(x, y, z); model.add(mesh); return mesh; };
-
-  // Glass: a wide black bezel with the lit display inside it.
-  put(panel(5.3, 6.9, .62, new THREE.MeshPhysicalMaterial({ color: 0x08090b, roughness: .14, clearcoat: 1, clearcoatRoughness: .05 })), -.98, .02, FRONT + .004);
-  put(panel(4.86, 6.46, .44, new THREE.MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: picture, roughness: .2, clearcoat: 1, clearcoatRoughness: .05 })), -.98, .02, FRONT + .008);
-
-  // Camera: a darker housing in the corner, with a barrel that turns over.
-  const column = 2.8, eyeY = 2.82;
-  put(slab(1.72, 1.72, .1, .42, .04, redder), column, eyeY, FRONT);
-  put(panel(1.3, 1.3, .26, well), column, eyeY, FRONT + .054);
-  parts.eye = new THREE.Group(); put(parts.eye, column, eyeY, FRONT - .3);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.56, .56, 1.2, 48), new THREE.MeshPhysicalMaterial({ color: 0xe5440e, roughness: .22, clearcoat: 1, clearcoatRoughness: .08 }));
-  barrel.rotation.z = Math.PI / 2; parts.eye.add(barrel);
-  const block = new THREE.Mesh(new RoundedBoxGeometry(1.2, .9, .3, 4, .08), new THREE.MeshPhysicalMaterial({ color: 0xe5440e, roughness: .3, clearcoat: .7 }));
-  block.position.set(0, -.1, .36); parts.eye.add(block);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, .08, 40), new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: .3, metalness: .8 }));
-  ring.rotation.x = Math.PI / 2; ring.position.set(0, -.06, .53); parts.eye.add(ring);
-  const lens = new THREE.Mesh(new THREE.SphereGeometry(.19, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x04060a, roughness: .04, clearcoat: 1, metalness: .4 }));
-  lens.rotation.x = Math.PI / 2; lens.scale.y = .4; lens.position.set(0, -.06, .57); parts.eye.add(lens);
-
-  // Scroll wheel: a glossy roller in a dark slot.
-  const wheelY = .72;
-  put(panel(1.62, 1.66, .26, well), column - .02, wheelY, FRONT + .008);
-  const outline = [[0, -.76], [.6, -.76], [.74, -.62], [.74, .62], [.6, .76], [0, .76]].map(([r, y]) => new THREE.Vector2(r, y));
-  parts.wheel = new THREE.Mesh(new THREE.LatheGeometry(outline, 64), gloss);
-  parts.wheel.geometry.rotateZ(Math.PI / 2); put(parts.wheel, column - .02, wheelY, FRONT - .42);
-  const mark = new THREE.Mesh(new THREE.BoxGeometry(1.2, .03, .03), new THREE.MeshStandardMaterial({ color: 0xd9601a, roughness: .5 }));
-  mark.position.z = .74; parts.wheel.add(mark); // one faint line, so a turn of the wheel can be seen
-
-  // Side button (round, pale), speaker slot, card tray and the USB-C port.
-  parts.ptt = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .3, 32), new THREE.MeshPhysicalMaterial({ color: 0xf3efe8, roughness: .35, clearcoat: .5 }));
-  parts.ptt.rotation.z = Math.PI / 2; put(parts.ptt, SIZE / 2 + .04, wheelY, 0);
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a1206, roughness: .8 });
-  put(new THREE.Mesh(new RoundedBoxGeometry(.05, .95, .26, 3, .02), dark), -SIZE / 2 + .01, 1.7, 0);
-  put(new THREE.Mesh(new RoundedBoxGeometry(.05, 1.25, .34, 3, .02), new THREE.MeshPhysicalMaterial({ color: 0xee7a22, roughness: .5 })), -SIZE / 2 + .005, .15, 0);
-  put(new THREE.Mesh(new RoundedBoxGeometry(.92, .05, .32, 3, .02), new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: .4, metalness: .8 })), -1.1, -SIZE / 2 + .01, 0);
+  // Parts that move turn about their own centres.
+  const pivots = { wheel: 7.97, eye: 30.713 };
+  Promise.all([fetch('model/r1.json').then(reply => reply.json()), fetch('model/r1.mesh').then(reply => reply.arrayBuffer())]).then(([list, data]) => {
+    for (const part of list.parts) {
+      const geometry = new THREE.BufferGeometry();
+      const normalsAt = part.at + Math.ceil(part.points * 6 / 4) * 4, cornersAt = normalsAt + part.points * 4;
+      geometry.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(data, part.at, part.points * 3), v => v / 32767 * list.range), 3));
+      geometry.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(data, normalsAt, part.points * 4), 4), 3, 0, true));
+      geometry.setIndex(new THREE.BufferAttribute(part.wide ? new Uint32Array(data, cornersAt, part.corners) : new Uint16Array(data, cornersAt, part.corners), 1));
+      const mesh = new THREE.Mesh(geometry, looks[part.material]);
+      if (!part.group) { rig.add(mesh); continue; }
+      if (!parts[part.group]) { parts[part.group] = new THREE.Group(); parts[part.group].position.y = pivots[part.group] || 0; rig.add(parts[part.group]); }
+      mesh.position.y = -(pivots[part.group] || 0); parts[part.group].add(mesh);
+    }
+    // The lit display, just in front of the model's glass.
+    const [x0, y0] = list.screen.min, [x1, y1] = list.screen.max;
+    const display = panel(x1 - x0, y1 - y0, 3.2, new THREE.MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: picture, roughness: .2, clearcoat: 1, clearcoatRoughness: .05 }));
+    display.position.set((x0 + x1) / 2, (y0 + y1) / 2, 7.1); rig.add(display);
+  }).catch(error => console.warn('No R1 model:', error));
 
   // What the screen shows.
   let shown = { left: 'R1', right: '', big: '', word: '', foot: '', percent: 0, look: '' };
@@ -163,7 +151,7 @@ export function createR1() {
     if (shown.look === 'busy') pose.wantSpin += .02;
     pose.spin += (pose.wantSpin - pose.spin) * .15; if (parts.wheel) parts.wheel.rotation.x = pose.spin;
     pose.flip += (pose.wantFlip - pose.flip) * .09; if (parts.eye) parts.eye.rotation.x = -pose.flip;
-    pose.press *= .9; parts.ptt.position.x = SIZE / 2 + .04 - pose.press * .1;
+    pose.press *= .9; if (parts.ptt) parts.ptt.position.x = -pose.press * 1.2;
     if (shown.look === 'dash' || shown.look === 'busy' || shown.look === 'muse') paint(time);
     renderer.render(scene, camera);
   }
