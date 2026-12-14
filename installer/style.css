@@ -172,3 +172,5 @@ button.inline { padding: 0; font: inherit; color: var(--orange2); text-decoratio
 #panel-muse .ask { margin-bottom: 8px; }
 
 .caption { font-size: 13px; color: #a9aebb; margin: -4px 0 14px; }
+
+.version { font: 10px var(--mono); color: var(--faint); text-align: center; margin: 8px 0 0; }

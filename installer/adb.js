@@ -1,7 +1,7 @@
 // adb over WebUSB: the part of the protocol that setting up Muse needs.
 // One stream at a time. Works with an R1 whose system does not ask for a debugging key (CipherOS 6).
 
-const FILTER = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x01 };
+export const FILTER = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x01 };
 const CNXN = 0x4e584e43, AUTH = 0x48545541, OPEN = 0x4e45504f, OKAY = 0x59414b4f, CLSE = 0x45534c43, WRTE = 0x45545257;
 const VERSION = 0x01000001, CHUNK = 64 * 1024;
 const text = new TextDecoder();

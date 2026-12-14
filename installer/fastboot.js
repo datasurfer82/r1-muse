@@ -1,7 +1,7 @@
 // Fastboot over WebUSB: the part of the protocol an install needs.
 // One command at a time. Every reply is a 4-byte status (INFO, OKAY, FAIL, DATA) and a payload.
 
-const FILTER = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
+export const FILTER = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
 const BLOCK = 4096;
 const SPARSE_MAGIC = 0xed26ff3a;
 const RAW = 0xcac1, FILL = 0xcac2, SKIP = 0xcac3, CRC = 0xcac4;

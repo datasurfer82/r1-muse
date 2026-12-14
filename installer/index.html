@@ -24,7 +24,8 @@
     <button data-page="logs"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 18h7"/></svg>Logs <em id="lines">0</em></button>
     <button data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8l2 2m0-12l-2 2m-8 8l-2 2"/></svg>Settings</button>
   </nav>
-  <div class="unit"><div><b>Rabbit R1</b><span id="unit-state">OFFLINE</span></div><small id="unit">Connect USB-C to begin</small></div>
+  <div class="unit"><div><b>Rabbit R1</b><span id="unit-state">NOT LINKED</span></div><small id="unit">Plug in, then select Connect R1</small></div>
+  <p class="version" id="version"></p>
 </aside>
 
 <main>
@@ -62,14 +63,20 @@
       <div class="right-col">
         <div class="panel" id="panel-connect">
           <h2>Connect your R1</h2>
-          <p>Plug the R1 in with a USB-C data cable, then put it in fastboot. The side button alone cannot do this.</p>
+          <p>Plug the R1 in with a USB-C data cable and select <b>Connect R1</b>. The page works out what state it is in and offers the next step.</p>
           <ol class="how">
-            <li><b>R1 already on Android, USB debugging on:</b> select <button class="link inline" id="to-fastboot">Restart my R1 into fastboot</button> and choose the R1 in Chrome's list.</li>
-            <li><b>R1 still on rabbitOS:</b> its bootloader is locked, and it must be unlocked first. rabbit documents how: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. That step erases the R1 and voids its warranty. Come back here when it is done.</li>
-            <li>When the R1 shows <b>FASTBOOT mode</b>, select Connect R1.</li>
+            <li><b>Already on Android (CipherOS or LineageOS):</b> the page can restart it into fastboot for you, or just add Muse.</li>
+            <li><b>Still on rabbitOS:</b> its bootloader is locked and must be unlocked first. rabbit documents how: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. That step erases the R1 and voids its warranty. Come back here when it is done.</li>
+            <li><b>Showing FASTBOOT mode:</b> ready to install.</li>
           </ol>
+          <div class="ask" id="on-android" hidden>
+            <h3>Your R1 is running Android</h3>
+            <p>It is connected, but it is not in fastboot, which an install needs. Choose what you want to do.</p>
+            <div class="row"><button class="go" id="to-fastboot-now">Restart it into fastboot</button><button class="ghost" id="muse-now">Set up Muse only</button></div>
+            <p class="hint">Restarting into fastboot changes nothing on the R1. Installing afterwards erases it.</p>
+          </div>
           <p class="note" id="connect-note"></p>
-          <div class="row"><button class="link" id="muse-only">Already on CipherOS? Set up Muse only</button><button class="go" id="connect">Connect R1 →</button></div>
+          <div class="row"><span></span><button class="go" id="connect">Connect R1 →</button></div>
         </div>
 
         <div class="panel" id="panel-check" hidden>

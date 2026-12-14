@@ -1,10 +1,11 @@
-import { Fastboot } from './fastboot.js';
-import { Adb } from './adb.js';
+import { Fastboot, FILTER as IN_FASTBOOT } from './fastboot.js';
+import { Adb, FILTER as IN_ANDROID } from './adb.js';
 import { entries, sha256 } from './files.js';
 import { createR1 } from './r1.js';
 
 const $ = id => document.getElementById(id);
 const recipe = await (await fetch('recipe.json')).json();
+$('version').textContent = 'Installer ' + recipe.installer + ' · Muse app ' + recipe.app;
 const state = { link: null, demo: false, files: null, checks: {}, step: 'connect' };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
@@ -102,8 +103,22 @@ $('demo-switch').onchange = event => simulate(event.target.checked);
 
 $('connect').onclick = async () => {
   try {
-    state.link = await Fastboot.request(text => log('R1', text));
-    await connected();
+    // The R1 may be in fastboot or running Android. Either is offered, and the page says which it found.
+    const device = await navigator.usb.requestDevice({ filters: [IN_FASTBOOT, IN_ANDROID] });
+    $('connect-note').textContent = ''; $('on-android').hidden = true;
+    const fast = new Fastboot(device, text => log('R1', text));
+    if (await fast.open().then(() => true, () => false)) { state.link = fast; return await connected(); }
+    const adb = new Adb(device); await adb.open();
+    const version = await adb.shell('getprop ro.build.version.release');
+    log('OK', 'R1 found running Android ' + version + '.');
+    $('unit-state').textContent = 'ONLINE'; $('unit').textContent = 'Android ' + version + ' · not in fastboot';
+    pill('ok', 'Rabbit R1 detected · running Android', 'Rabbit R1 · Android');
+    $('on-android').hidden = false;
+    $('to-fastboot-now').onclick = async () => {
+      $('on-android').hidden = true; log('INFO', 'Restarting the R1 into fastboot.'); pill('busy', 'Restarting into fastboot', 'Restarting');
+      await adb.bootloader(); await reconnect('no'); await connected();
+    };
+    $('muse-now').onclick = async () => { $('on-android').hidden = true; await adb.close(); muse(); };
   } catch (error) { if (error.name === 'NotFoundError') return; log('ERR', error.message); $('connect-note').textContent = blocked(error); }
 };
 
@@ -412,15 +427,6 @@ async function muse() {
   }
 }
 
-// An R1 that is already on Android can be sent to fastboot from here, with no terminal.
-$('to-fastboot').onclick = async () => {
-  try {
-    const adb = await Adb.request();
-    log('INFO', 'Restarting the R1 into fastboot.'); await adb.bootloader();
-    toast('The R1 is restarting. When it shows FASTBOOT mode, select Connect R1.');
-  } catch (error) { if (error.name !== 'NotFoundError') { log('ERR', error.message); toast(error.message); } }
-};
-$('muse-only').onclick = () => muse();
 
 show('connect');
 page('home');
