@@ -68,7 +68,13 @@ main { grid-area: main; position: relative; overflow: auto;
 .page { display: none; min-height: 100%; padding: 22px 28px 40px; }
 .page.on { display: block; }
 .center { display: flex; flex-direction: column; align-items: center; text-align: center; }
-#home .center { padding-top: 26px; }
+#home .center { padding-top: 22px; }
+#home h1 { font-size: 34px; margin: 0 0 10px; }
+.lede { max-width: 640px; font-size: 15.5px; line-height: 1.55; color: #c3c7d2; margin: 0 0 16px; }
+.facts { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 760px; padding: 0; margin: 4px 0 20px; text-align: left; }
+.facts li { border: 1px solid var(--line); background: #11131899; border-radius: 12px; padding: 11px 13px; font-size: 12.5px; line-height: 1.45; color: #a9aebb; }
+.facts b { display: block; color: #fff; font-size: 13.5px; margin-bottom: 2px; }
+.legal { margin-top: 14px; }
 .hint { font: 10.5px var(--mono); color: var(--faint); margin: 2px 0 14px; }
 .sub { font-size: 15px; margin-bottom: 18px; }
 .note { margin: 12px 0 0; color: var(--amber); font-size: 13px; }
@@ -150,9 +156,9 @@ main { grid-area: main; position: relative; overflow: auto;
 .toast i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 
 /* The 3D R1. */
-.slot { width: 440px; height: 400px; display: grid; place-items: center; user-select: none; }
+.slot { width: 480px; height: 430px; display: grid; place-items: center; user-select: none; }
 .scene { display: grid; justify-items: center; }
-.r1-view { width: 440px; height: 370px; display: block; cursor: grab; touch-action: none; filter: drop-shadow(0 0 44px #ff6a1a2e); }
+.r1-view { width: 480px; height: 420px; display: block; cursor: grab; touch-action: none; filter: drop-shadow(0 0 44px #ff6a1a2e); }
 .r1-view:active { cursor: grabbing; }
 .floor { width: 220px; height: 22px; margin-top: -8px; border-radius: 50%; background: radial-gradient(closest-side, #ff6a1a3a, transparent); filter: blur(4px); }
 .scene.done .floor { background: radial-gradient(closest-side, #2fd49a48, transparent); }

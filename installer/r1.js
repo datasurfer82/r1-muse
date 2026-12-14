@@ -1,93 +1,98 @@
-// The Rabbit R1 in 3D, from the reference model in model/ (see model/CREDITS.md).
-// Drag to turn it, scroll to spin the wheel, click the camera to flip it, click the side button to press it.
+// The Rabbit R1 in 3D, built from simple shapes to its real proportions.
+// It can be turned by dragging; the wheel spins, the camera flips and the side button presses.
 import * as THREE from 'three';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
-import { toCreasedNormals } from './vendor/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 
-const WIDTH = 7.8; // centimetres across; everything is scaled to this
+const SIZE = 7.8, DEPTH = 1.3, FRONT = DEPTH / 2; // centimetres
 
 function roundedRect(width, height, radius) {
   const x = -width / 2, y = -height / 2, shape = new THREE.Shape();
-  shape.moveTo(x + radius, y); shape.lineTo(x + width - radius, y); shape.quadraticCurveTo(x + width, y, x + width, y + radius);
-  shape.lineTo(x + width, y + height - radius); shape.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  shape.lineTo(x + radius, y + height); shape.quadraticCurveTo(x, y + height, x, y + height - radius);
-  shape.lineTo(x, y + radius); shape.quadraticCurveTo(x, y, x + radius, y);
+  shape.moveTo(x + radius, y); shape.lineTo(x + width - radius, y); shape.absarc(x + width - radius, y + radius, radius, -Math.PI / 2, 0);
+  shape.lineTo(x + width, y + height - radius); shape.absarc(x + width - radius, y + height - radius, radius, 0, Math.PI / 2);
+  shape.lineTo(x + radius, y + height); shape.absarc(x + radius, y + height - radius, radius, Math.PI / 2, Math.PI);
+  shape.lineTo(x, y + radius); shape.absarc(x + radius, y + radius, radius, Math.PI, Math.PI * 1.5);
   return shape;
 }
 
 /** A flat rounded rectangle whose texture fills it edge to edge. */
 function panel(width, height, radius, material) {
-  const geometry = new THREE.ShapeGeometry(roundedRect(width, height, radius), 12);
+  const geometry = new THREE.ShapeGeometry(roundedRect(width, height, radius), 16);
   const uv = geometry.attributes.uv, at = geometry.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) / width + .5, at.getY(i) / height + .5);
+  return new THREE.Mesh(geometry, material);
+}
+
+/** A rounded slab: a rounded rectangle with thickness and softened edges. */
+function slab(width, height, depth, radius, bevel, material) {
+  const geometry = new THREE.ExtrudeGeometry(roundedRect(width - bevel * 2, height - bevel * 2, Math.max(.01, radius - bevel)),
+    { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 8, curveSegments: 24 });
+  geometry.translate(0, 0, -(depth - bevel * 2) / 2);
   return new THREE.Mesh(geometry, material);
 }
 
 export function createR1() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .85;
-  const canvas = renderer.domElement; canvas.className = 'r1-view';
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = .92;
+  const canvas = renderer.domElement; canvas.className = 'r1-view ready';
   const scene = new THREE.Scene();
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .04).texture;
-  scene.environmentIntensity = .55;
-  const camera = new THREE.PerspectiveCamera(26, 1, 1, 100); camera.position.set(0, 0, 25);
-  const key = new THREE.DirectionalLight(0xffffff, 1.2); key.position.set(-6, 9, 12); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff7a2a, 1.4); rim.position.set(8, -3, -8); scene.add(rim);
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), .03).texture;
+  scene.environmentIntensity = .5;
+  const camera = new THREE.PerspectiveCamera(24, 1, 1, 100); camera.position.set(0, 0, 23.5);
+  const key = new THREE.DirectionalLight(0xffffff, 1.15); key.position.set(-7, 10, 14); scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffe2cc, .3); fill.position.set(9, 2, 10); scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xff8a3d, 1.2); rim.position.set(8, -4, -9); scene.add(rim);
 
-  const orange = new THREE.MeshPhysicalMaterial({ color: 0xff4300, roughness: .4, clearcoat: .4, clearcoatRoughness: .35 });
-  const skins = {
-    body: orange, wheel: orange, ptt: orange,
-    eye: new THREE.MeshPhysicalMaterial({ color: 0xf03600, roughness: .35, clearcoat: .5 }),
-    lens: new THREE.MeshPhysicalMaterial({ color: 0x07080c, roughness: .08, clearcoat: 1, metalness: .5 }),
-    usb: new THREE.MeshStandardMaterial({ color: 0x8d9097, roughness: .35, metalness: .9 }),
-    dots: new THREE.MeshStandardMaterial({ color: 0x2a0d02, roughness: .7 }),
-  };
+  const shell = new THREE.MeshPhysicalMaterial({ color: 0xff4a00, roughness: .38, clearcoat: .55, clearcoatRoughness: .25 });
+  const gloss = new THREE.MeshPhysicalMaterial({ color: 0xff5000, roughness: .16, clearcoat: 1, clearcoatRoughness: .06 });
+  const well = new THREE.MeshStandardMaterial({ color: 0x1d0703, roughness: .9 });
   const model = new THREE.Group(); scene.add(model);
   const parts = {};
 
-  const art = Object.assign(document.createElement('canvas'), { width: 400, height: 580 });
+  const art = Object.assign(document.createElement('canvas'), { width: 420, height: 600 });
   const picture = new THREE.CanvasTexture(art); picture.colorSpace = THREE.SRGBColorSpace; picture.anisotropy = 8;
 
-  /** Reads the parts file and puts each part in place. The wheel and the camera get their own turning centres. */
-  async function load() {
-    const [head, data] = await Promise.all([fetch('model/r1.json').then(r => r.json()), fetch('model/r1.mesh').then(r => r.arrayBuffer())]);
-    const scale = WIDTH / head.size[0], mid = head.size.map(v => v / 2);
-    const place = (x, y, z) => [(x - mid[0]) * scale, -(z - mid[2]) * scale, (y - mid[1]) * scale]; // the file has depth on y and height on z, downward
-    const centre = part => place(...part.min.map((v, i) => (v + part.max[i]) / 2));
-    const byName = Object.fromEntries(head.parts.map(part => [part.name, part]));
-    const pivots = { wheel: centre(byName.wheel), eye: centre(byName.eye), lens: centre(byName.eye) };
-    for (const name of ['wheel', 'eye']) { parts[name] = new THREE.Group(); parts[name].position.set(...pivots[name]); model.add(parts[name]); }
-    for (const part of head.parts) {
-      const raw = new Uint16Array(data, part.at, part.verts * 3), index = new Uint16Array(data, part.at + part.verts * 6, part.tris * 3);
-      const origin = pivots[part.name] || [0, 0, 0], points = new Float32Array(part.verts * 3);
-      for (let i = 0; i < part.verts; i++) { const p = place(raw[i * 3] / 65535, raw[i * 3 + 1] / 65535, raw[i * 3 + 2] / 65535); points[i * 3] = p[0] - origin[0]; points[i * 3 + 1] = p[1] - origin[1]; points[i * 3 + 2] = p[2] - origin[2]; }
-      let geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.BufferAttribute(points, 3)); geometry.setIndex(new THREE.BufferAttribute(index, 1));
-      geometry = toCreasedNormals(geometry, Math.PI / 5);
-      const mesh = new THREE.Mesh(geometry, skins[part.name] || orange);
-      if (part.name === 'lens') parts.eye.add(mesh); else if (parts[part.name]) parts[part.name].add(mesh); else { model.add(mesh); if (part.name === 'ptt') parts.ptt = mesh; }
-    }
-    // The model's front is closed, so the glass, the lit display and the camera bay are added on top of it.
-    const top = head.parts.find(part => part.name === 'body').max[1];
-    const flat = (x0, z0, x1, z1, lift, radius, material) => {
-      const from = place(x0, top, z0), to = place(x1, top, z1);
-      const sheet = panel(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]), radius, material);
-      sheet.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, from[2] + lift); model.add(sheet); return sheet;
-    };
-    flat(.034, .038, .719, .95, -.004, .2, new THREE.MeshPhysicalMaterial({ color: 0x050608, roughness: .12, clearcoat: 1, clearcoatRoughness: .05 }));
-    const [a, b] = head.screen;
-    flat(a[0] - .045, a[2] - .03, b[0] + .045, b[2] + .03, .002, .16, new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }));
-    const eye = byName.eye;
-    flat(eye.min[0] - .012, eye.min[2] - .012, eye.max[0] + .012, eye.max[2] + .012, .003, .16, new THREE.MeshStandardMaterial({ color: 0x7a1a02, roughness: .75 }));
-    parts.eye.position.z += .05 * scale; // lifted so the barrel shows through the front, as on the real R1
-    canvas.classList.add('ready');
-  }
+  model.add(slab(SIZE, SIZE, DEPTH, 1.05, .24, shell));
+  const put = (mesh, x, y, z) => { mesh.position.set(x, y, z); model.add(mesh); return mesh; };
+
+  // Glass: a black rim with the lit display inside it.
+  put(panel(4.86, 6.86, .62, new THREE.MeshPhysicalMaterial({ color: 0x030304, roughness: .1, clearcoat: 1, clearcoatRoughness: .04 })), -1.17, 0, FRONT + .004);
+  put(panel(4.66, 6.66, .54, new THREE.MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: picture, roughness: .18, clearcoat: 1, clearcoatRoughness: .04 })), -1.17, 0, FRONT + .008);
+
+  // Camera: a red housing with a barrel that turns over.
+  const bayX = 2.55;
+  put(slab(2.02, 2.02, .12, .52, .05, new THREE.MeshPhysicalMaterial({ color: 0xc81e05, roughness: .3, clearcoat: .8, clearcoatRoughness: .2 })), bayX, 2.42, FRONT);
+  put(panel(1.42, 1.42, .3, well), bayX, 2.42, FRONT + .064);
+  parts.eye = new THREE.Group(); put(parts.eye, bayX, 2.42, FRONT - .32);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.62, .62, 1.3, 48), new THREE.MeshPhysicalMaterial({ color: 0xe22d06, roughness: .2, clearcoat: 1, clearcoatRoughness: .08 }));
+  barrel.rotation.z = Math.PI / 2; parts.eye.add(barrel);
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(.33, .33, .1, 40), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .35, metalness: .7 }));
+  ring.rotation.x = Math.PI / 2; ring.position.z = .59; parts.eye.add(ring);
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(.25, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x05070c, roughness: .04, clearcoat: 1, metalness: .4 }));
+  lens.rotation.x = Math.PI / 2; lens.scale.y = .4; lens.position.z = .63; parts.eye.add(lens);
+
+  // Scroll wheel, in its slot.
+  put(panel(1.8, 1.98, .36, well), bayX, -.12, FRONT + .004);
+  const grip = Object.assign(document.createElement('canvas'), { width: 256, height: 4 });
+  const ink = grip.getContext('2d'); ink.fillStyle = '#fff'; ink.fillRect(0, 0, 256, 4); ink.fillStyle = '#e4e4e4'; for (let i = 0; i < 256; i += 8) ink.fillRect(i, 0, 1.5, 4);
+  const lines = new THREE.CanvasTexture(grip); lines.wrapS = THREE.RepeatWrapping; lines.colorSpace = THREE.SRGBColorSpace;
+  const outline = [[0, -.8], [.7, -.8], [.86, -.66], [.86, .66], [.7, .8], [0, .8]].map(([r, y]) => new THREE.Vector2(r, y));
+  parts.wheel = new THREE.Mesh(new THREE.LatheGeometry(outline, 64), gloss.clone()); parts.wheel.material.map = lines;
+  parts.wheel.geometry.rotateZ(Math.PI / 2); put(parts.wheel, bayX, -.12, FRONT - .5);
+
+  // Side button, speaker slots and the USB-C port.
+  parts.ptt = put(new THREE.Mesh(new RoundedBoxGeometry(.2, 1.5, .5, 4, .09), new THREE.MeshPhysicalMaterial({ color: 0xff7d42, roughness: .3, clearcoat: .6 })), SIZE / 2 + .02, -.12, 0);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x250a03, roughness: .8 });
+  put(new THREE.Mesh(new RoundedBoxGeometry(.05, .95, .26, 3, .02), dark), -SIZE / 2 + .01, 1.7, 0);
+  put(new THREE.Mesh(new RoundedBoxGeometry(.05, 1.25, .34, 3, .02), new THREE.MeshPhysicalMaterial({ color: 0xe54c10, roughness: .4 })), -SIZE / 2 + .005, .15, 0);
+  put(new THREE.Mesh(new RoundedBoxGeometry(.92, .05, .32, 3, .02), new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: .4, metalness: .8 })), -1.1, -SIZE / 2 + .01, 0);
 
   // What the screen shows.
   let shown = { left: 'R1', right: '', big: '', word: '', foot: '', percent: 0, look: '' };
   function paint(time = 0) {
     const pen = art.getContext('2d'), w = art.width, h = art.height, mono = '700 19px ui-monospace, Menlo, Consolas, monospace';
-    const back = pen.createRadialGradient(w * .3, 0, 10, w * .3, 0, h); back.addColorStop(0, '#272a33'); back.addColorStop(.5, '#111318'); back.addColorStop(1, '#08090c');
+    const back = pen.createRadialGradient(w * .3, 0, 10, w * .3, 0, h); back.addColorStop(0, '#34373f'); back.addColorStop(.45, '#17191e'); back.addColorStop(1, '#0b0c0f');
     pen.fillStyle = back; pen.fillRect(0, 0, w, h);
     pen.fillStyle = '#d6d8df'; pen.font = mono; pen.textBaseline = 'middle';
     pen.textAlign = 'left'; pen.fillText(shown.left, 30, 44); pen.textAlign = 'right'; pen.fillText(shown.right, w - 30, 44);
@@ -106,7 +111,7 @@ export function createR1() {
   }
 
   // Turning.
-  const pose = { yaw: -.42, pitch: .12, wantYaw: -.42, wantPitch: .12, drag: null, moved: 0, idleAt: 0, spin: 0, wantSpin: 0, flip: 0, wantFlip: 0, press: 0, pttAt: null };
+  const pose = { yaw: -.3, pitch: .1, wantYaw: -.3, wantPitch: .1, drag: null, moved: 0, idleAt: 0, spin: 0, wantSpin: 0, flip: 0, wantFlip: 0, press: 0, pttAt: null };
   const ray = new THREE.Raycaster(), point = new THREE.Vector2();
   const hit = event => {
     const box = canvas.getBoundingClientRect(), targets = Object.values(parts);
@@ -142,12 +147,11 @@ export function createR1() {
     if (shown.look === 'busy') pose.wantSpin += .02;
     pose.spin += (pose.wantSpin - pose.spin) * .15; if (parts.wheel) parts.wheel.rotation.x = pose.spin;
     pose.flip += (pose.wantFlip - pose.flip) * .09; if (parts.eye) parts.eye.rotation.x = -pose.flip;
-    pose.press *= .9; if (parts.ptt) parts.ptt.position.x = -pose.press * .1;
+    pose.press *= .9; parts.ptt.position.x = SIZE / 2 + .02 - pose.press * .09;
     if (shown.look === 'dash' || shown.look === 'busy') paint(time);
     renderer.render(scene, camera);
   }
   paint(); requestAnimationFrame(frame);
-  load().catch(error => console.warn('R1 model did not load:', error));
 
   return { canvas, show(next) { shown = { ...shown, ...next }; paint(performance.now()); } };
 }
