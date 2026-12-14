@@ -190,3 +190,4 @@ button.inline { padding: 0; font: inherit; color: var(--orange-ink); text-decora
 .works li { padding: 11px 0; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
 .works b { display: block; color: var(--ink); font-family: var(--round); font-size: 15px; }
 @media (max-width: 1100px) { .works { grid-template-columns: 1fr; } }
+.flag { font: 600 11.500px system-ui, sans-serif; font-style: normal; color: #6b4300; background: #fbe6b8; border: 1px solid #e2bd6a; border-radius: 99px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
