@@ -47,7 +47,6 @@ export function createR1() {
   const shell = new THREE.MeshPhysicalMaterial({ color: 0xff8526, roughness: .5, clearcoat: .3, clearcoatRoughness: .4 });
   const gloss = new THREE.MeshPhysicalMaterial({ color: 0xff7d28, roughness: .12, clearcoat: 1, clearcoatRoughness: .04 });
   const redder = new THREE.MeshPhysicalMaterial({ color: 0xea4a10, roughness: .42, clearcoat: .4, clearcoatRoughness: .3 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xb4ad74, roughness: .26, metalness: 1 });
   const well = new THREE.MeshStandardMaterial({ color: 0x1a0a04, roughness: .9 });
   const model = new THREE.Group(); scene.add(model);
   const parts = {};
@@ -67,7 +66,7 @@ export function createR1() {
   put(slab(1.72, 1.72, .1, .42, .04, redder), column, eyeY, FRONT);
   put(panel(1.3, 1.3, .26, well), column, eyeY, FRONT + .054);
   parts.eye = new THREE.Group(); put(parts.eye, column, eyeY, FRONT - .3);
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.56, .56, 1.2, 48), chrome);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.56, .56, 1.2, 48), new THREE.MeshPhysicalMaterial({ color: 0xe5440e, roughness: .22, clearcoat: 1, clearcoatRoughness: .08 }));
   barrel.rotation.z = Math.PI / 2; parts.eye.add(barrel);
   const block = new THREE.Mesh(new RoundedBoxGeometry(1.2, .9, .3, 4, .08), new THREE.MeshPhysicalMaterial({ color: 0xe5440e, roughness: .3, clearcoat: .7 }));
   block.position.set(0, -.1, .36); parts.eye.add(block);
@@ -76,9 +75,8 @@ export function createR1() {
   const lens = new THREE.Mesh(new THREE.SphereGeometry(.19, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0x04060a, roughness: .04, clearcoat: 1, metalness: .4 }));
   lens.rotation.x = Math.PI / 2; lens.scale.y = .4; lens.position.set(0, -.06, .57); parts.eye.add(lens);
 
-  // Scroll wheel: a glossy roller in a slot with a bright metal lip.
+  // Scroll wheel: a glossy roller in a dark slot.
   const wheelY = .72;
-  put(panel(1.74, 1.78, .3, chrome), column - .02, wheelY, FRONT + .004);
   put(panel(1.62, 1.66, .26, well), column - .02, wheelY, FRONT + .008);
   const outline = [[0, -.76], [.6, -.76], [.74, -.62], [.74, .62], [.6, .76], [0, .76]].map(([r, y]) => new THREE.Vector2(r, y));
   parts.wheel = new THREE.Mesh(new THREE.LatheGeometry(outline, 64), gloss);
