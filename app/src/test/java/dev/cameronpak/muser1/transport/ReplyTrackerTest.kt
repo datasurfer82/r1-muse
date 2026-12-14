@@ -120,6 +120,38 @@ class ReplyTrackerTest {
         assertEquals(900, tracker.lastSeq)
     }
 
+    @Test fun streamedMessageAfterTheTurnsReplyGoesOutside() {
+        val done = mutableListOf<String>()
+        val outside = mutableListOf<String>()
+        val tracker = ReplyTracker { id, text, finished -> if (finished) done.add("$id:$text") }
+        tracker.onOutside = { id, text, _ -> outside.add("$id:$text") }
+        tracker.begin(); tracker.ack("""{"message_id":"ask"}""")
+        tracker.event("""{"type":"event","seq":1,"event":"delta.message_start","payload":{"message_id":"r1"}}""")
+        tracker.event("""{"type":"event","seq":2,"event":"delta.text_append","payload":{"message_id":"r1","text":"Answer."}}""")
+        tracker.event("""{"type":"event","seq":3,"event":"delta.message_done","payload":{"message_id":"r1","content":"Answer."}}""")
+        tracker.event("""{"type":"event","seq":4,"event":"delta.message_start","payload":{"message_id":"x1"}}""")
+        tracker.event("""{"type":"event","seq":5,"event":"delta.text_append","payload":{"message_id":"x1","parent_message_id":"x1","text":"Typed elsewhere."}}""")
+        tracker.event("""{"type":"event","seq":6,"event":"delta.message_done","payload":{"message_id":"x1","content":"Typed elsewhere."}}""")
+        assertEquals(listOf("r1:Answer."), done)
+        assertEquals(listOf("x1:Typed elsewhere."), outside)
+    }
+
+    @Test fun streamedReplyToAnOutsideQuestionIsNotUnprompted() {
+        val outside = mutableListOf<String>()
+        val tracker = ReplyTracker { _, _, _ -> }
+        tracker.onOutside = { id, _, unprompted -> outside.add("$id:$unprompted") }
+        tracker.begin(); tracker.ack("""{"message_id":"ask"}""")
+        tracker.event("""{"type":"event","seq":1,"event":"delta.message_start","payload":{"message_id":"r1"}}""")
+        tracker.event("""{"type":"event","seq":2,"event":"delta.text_append","payload":{"message_id":"r1","text":"Answer."}}""")
+        tracker.event("""{"type":"event","seq":3,"event":"delta.message_done","payload":{"message_id":"r1","content":"Answer."}}""")
+        tracker.event("""{"type":"event","seq":4,"event":"message.user","payload":{"message_id":"q1","display_text":"A question from the phone."}}""")
+        tracker.event("""{"type":"event","seq":5,"event":"delta.message_start","payload":{"message_id":"x1"}}""")
+        tracker.event("""{"type":"event","seq":6,"event":"delta.message_done","payload":{"message_id":"x1","content":"From elsewhere."}}""")
+        tracker.event("""{"type":"event","seq":7,"event":"delta.message_start","payload":{"message_id":"x2"}}""")
+        tracker.event("""{"type":"event","seq":8,"event":"delta.message_done","payload":{"message_id":"x2","content":"On its own."}}""")
+        assertEquals(listOf("x1:false", "x2:true"), outside)
+    }
+
     @Test fun structuredTranscriptExtractsAssistantTextAndIgnoresEmptyToolEvents() {
         val replies = mutableListOf<String>()
         val spoken = mutableListOf<String>()
