@@ -8,6 +8,15 @@ const recipe = await (await fetch('recipe.json')).json();
 const state = { link: null, demo: false, files: null, checks: {}, step: 'connect' };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
+/** When the computer will not hand the R1 to the browser, says what to do on this system. */
+function blocked(error) {
+  if (!/SecurityError|NetworkError|InvalidStateError/.test(error.name) && !/access denied|claim|open/i.test(error.message)) return error.message;
+  const system = navigator.userAgentData?.platform || navigator.platform || '';
+  if (/win/i.test(system)) return 'Windows has no driver that lets Chrome reach the R1 in this mode. Install the Google USB Driver, or give the R1 the WinUSB driver with Zadig, then unplug, plug in and try again. Details are on the Recovery page.';
+  if (/linux/i.test(system)) return 'Linux is not letting Chrome reach the R1. Add a udev rule for USB vendor 0e8d (the android-udev-rules package has one), then unplug, plug in and try again. Details are on the Recovery page.';
+  return 'Another program on this computer is holding the R1. Quit Android tools (for adb: adb kill-server), then try again.';
+}
+
 // Log: every line goes to the Logs page and the short tail under the progress bar.
 const lines = [];
 function log(kind, message) {
@@ -95,7 +104,7 @@ $('connect').onclick = async () => {
   try {
     state.link = await Fastboot.request(text => log('R1', text));
     await connected();
-  } catch (error) { log('ERR', error.message); $('connect-note').textContent = error.message; }
+  } catch (error) { if (error.name === 'NotFoundError') return; log('ERR', error.message); $('connect-note').textContent = blocked(error); }
 };
 
 async function connected() {
@@ -382,7 +391,7 @@ async function muse() {
     finish(true);
   } catch (error) {
     if (skipped) return;
-    log('ERR', error.message); $('m-note').textContent = 'Stopped: ' + error.message;
+    log('ERR', error.message); $('m-note').textContent = 'Stopped: ' + blocked(error);
     pill('bad', 'Stopped', 'Stopped'); face({ left: 'STOP', big: '!', word: 'Stopped', foot: 'SEE THE LOG' });
   }
 }

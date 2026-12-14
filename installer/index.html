@@ -188,6 +188,12 @@
         <li>The bootloader must be unlocked, and the R1 must be on slot A. A new R1 is locked: rabbit documents the unlock at <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>.</li>
         <li>Use Chrome on a computer. Safari and Firefox cannot reach USB devices. The page talks to the R1 over USB and sends nothing anywhere else.</li>
       </ul></div>
+      <div class="panel"><h2>If Chrome cannot reach the R1</h2><ul>
+        <li><b>Mac:</b> nothing to set up. If another Android tool is running, quit it (<code>adb kill-server</code>).</li>
+        <li><b>Windows:</b> Chrome needs the R1 to use the WinUSB driver. Install the <a href="https://developer.android.com/studio/run/win-usb" target="_blank" rel="noopener">Google USB Driver</a>, or use <a href="https://zadig.akeo.ie/" target="_blank" rel="noopener">Zadig</a> to give the R1 the WinUSB driver while it shows FASTBOOT mode. Then unplug and plug in again.</li>
+        <li><b>Linux:</b> your user needs permission for the device. Install your distribution's <code>android-udev-rules</code> package, or add a udev rule for USB vendor <code>0e8d</code>. Then unplug and plug in again. Chrome from Snap or Flatpak may be blocked from USB; use the regular package.</li>
+        <li>Use a data cable plugged straight into the computer, not a hub.</li>
+      </ul></div>
       <div class="panel"><h2>If the install stops</h2><ul>
         <li>Leave the R1 plugged in. Open Logs to see the last step that finished.</li>
         <li>The R1 stays reachable in fastboot. Reload this page and run the install again from the start.</li>
