@@ -46,7 +46,9 @@ class MainActivity : MuseActivity() {
     private val museBusyEnd = Runnable { museBusy = false }
     private fun museActivity(code: String) {
         screen.removeCallbacks(museBusyEnd)
-        museBusy = code == "working"
+        // 'Wake on outside messages' off: work Muse does for another surface must not
+        // light or hold this screen. Only the gadget's own turn (sending) counts as busy.
+        museBusy = code == "working" && (sending || wakeOnOutside())
         if (!museBusy) screen.activityNote = ""
         if (museBusy) { stayAwake(); screen.postDelayed(museBusyEnd, 180_000) } // never stuck at the laptop
     }
@@ -203,6 +205,8 @@ class MainActivity : MuseActivity() {
         screen.keepScreenOn = false
         SideButtonService.instance?.screenOff()
     }
+    /** Settings > Appearance: whether a message from elsewhere may light the screen. On by default. */
+    private fun wakeOnOutside() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("wake_on_outside", true)
     /** Light the screen for something Muse has to say. */
     @Suppress("DEPRECATION")
     private fun wakeScreen() {
@@ -637,6 +641,10 @@ class MainActivity : MuseActivity() {
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
                         val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
                         ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
+                    SettingsRow("Appearance", "Wake on outside messages", { if (ui.getBoolean("wake_on_outside", true)) "On" else "Off" }) {
+                        // Messages from elsewhere (Muse's own, or answers to things typed on the phone or web):
+                        // whether they may light the screen, or only join the history quietly.
+                        ui.edit().putBoolean("wake_on_outside", !ui.getBoolean("wake_on_outside", true)).apply() },
                     SettingsRow("Appearance", "Tray buttons", { TrayItems.label(ui.getStringSet("tray_hidden", emptySet()).orEmpty()) }) {
                         // Which buttons rise from the bottom on a swipe up, and in what order: a tick to show one, arrows to move it.
                         // Settings has no tick: it always shows.
@@ -1273,8 +1281,9 @@ class MainActivity : MuseActivity() {
         // What is said on a call also arrives here as messages. They are kept as the call's written record, without the fuss of news.
         val unprompted = (answersNothing || followUp) && !callVoice
         // Screen dark: light it first, and show the message once the Muse is back on screen
-        // (shown at once, the waking screen wipes it).
-        if (asleepLink && unprompted && !afterWake) { wakeScreen(); screen.postDelayed({ receiveOutside(id, text, answersNothing, true) }, 1500); return }
+        // (shown at once, the waking screen wipes it). Skipped when the owner switched
+        // "Wake on outside messages" off: the message then joins the history quietly.
+        if (asleepLink && unprompted && !afterWake && wakeOnOutside()) { wakeScreen(); screen.postDelayed({ receiveOutside(id, text, answersNothing, true) }, 1500); return }
         val seen = getSharedPreferences("outside_messages", MODE_PRIVATE)
         val known = seen.getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
         if (id in known) return
@@ -1284,14 +1293,14 @@ class MainActivity : MuseActivity() {
         if (recording) return
         @Suppress("NAME_SHADOWING") val text = takeInlinePictures(text)
         if (text.isBlank()) return
-        if (unprompted) wakeScreen()
+        if (unprompted && wakeOnOutside()) wakeScreen()
         if (sending && activeTurn != null) {
             // A turn is open and Muse has answered in a message of its own (it often says "give me a
             // sec", looks something up, then answers separately). That is the reply: finish the turn with it.
             receiveReply(id, text, true)
             return
         }
-        stayAwake()
+        if (wakeOnOutside()) stayAwake()
         // On a call made here, Muse's answer goes under what the owner has just said rather than in a turn of its own.
         val turn = (if (ownCall(15_000)) callRecord.turnForAnswer(android.os.SystemClock.elapsedRealtime()) else null) ?: ConversationTurn().also { history.add(it) }
         turn.replies[id] = text
