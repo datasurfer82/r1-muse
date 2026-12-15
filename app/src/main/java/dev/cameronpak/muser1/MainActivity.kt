@@ -12,6 +12,8 @@ import android.hardware.SensorManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.View
@@ -44,11 +46,19 @@ class MainActivity : MuseActivity() {
     private var museBusy = false
         set(value) { field = value; if (::screen.isInitialized) screen.setWorking(value || sending) }
     private val museBusyEnd = Runnable { museBusy = false }
+    /** Local addition: one buzz per turn when Muse takes up the owner's turn, if the owner switched it on. */
+    private var thinkingBuzzed = false
+    private fun buzzWhenThinking() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("buzz_when_thinking", false)
     private fun museActivity(code: String) {
         screen.removeCallbacks(museBusyEnd)
         museBusy = code == "working"
         if (!museBusy) screen.activityNote = ""
         if (museBusy) { stayAwake(); screen.postDelayed(museBusyEnd, 180_000) } // never stuck at the laptop
+        // In a pocket the screen is invisible: one short buzz says the turn was picked up.
+        if (museBusy && sending && !thinkingBuzzed && buzzWhenThinking()) {
+            thinkingBuzzed = true
+            getSystemService(Vibrator::class.java)?.let { v -> if (v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE)) }
+        }
     }
     private var waitingJob: Job? = null
     private var waitingStarted = 0L
@@ -67,6 +77,7 @@ class MainActivity : MuseActivity() {
     private fun clearReplyWaiting() { waitingJob?.cancel(); waitingJob = null }
     private fun startReplyWaiting() {
         lastOwnTurnAt = android.os.SystemClock.elapsedRealtime()
+        thinkingBuzzed = false
         if (!sending || replyStarted) return
         clearReplyWaiting()
         waitingStarted = android.os.SystemClock.elapsedRealtime(); waitingVoiceAttempted = false
@@ -683,6 +694,8 @@ class MainActivity : MuseActivity() {
                     SettingsRow("Device", "Side button") { leftForCamera = true; startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     SettingsRow("Device", "Buzz on hold", { if (ui.getBoolean("buzz_on_hold", false)) "On" else "Off" }) {
                         ui.edit().putBoolean("buzz_on_hold", !ui.getBoolean("buzz_on_hold", false)).apply() },
+                    SettingsRow("Device", "Buzz when thinking", { if (ui.getBoolean("buzz_when_thinking", false)) "On" else "Off" }) {
+                        ui.edit().putBoolean("buzz_when_thinking", !ui.getBoolean("buzz_when_thinking", false)).apply() },
                     SettingsRow("Agent", "Muse's own voice", { if (museVoice) "On" else "Off" }) {
                         ui.edit().putBoolean("muse_voice", !museVoice).apply(); connection?.voiceReplies = museVoice },
                     SettingsRow("Agent", "Without Muse's voice", { VoiceFallback.label(systemVoiceFallback) }) {
