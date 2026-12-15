@@ -93,13 +93,13 @@
 
         <div data-install-step="check" hidden>
           <h2>Prepare to install</h2>
-          <p>Select the CipherOS archive and confirm your backup before starting.</p>
+          <p>Select the CipherOS archive and acknowledge that installation erases the R1.</p>
           <div class="file" id="file-row">
             <label for="archive"><b>Choose the CipherOS 6 archive</b></label>
             <input type="file" id="archive" accept=".zip" aria-describedby="archive-help">
             <small id="archive-help">Download <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project (2 GB).</small>
           </div>
-          <label class="tick"><input type="checkbox" id="backup"><span><b>Backup confirmed</b><small>I have a checked backup of this R1's own partitions.</small></span></label>
+          <label class="tick"><input type="checkbox" id="backup"><span><b>I understand this erases the R1</b><small>Everything on it is removed, rabbitOS included. rabbit's Flash Tool can bring rabbitOS back.</small></span></label>
           <label class="tick word"><span><b>Type INSTALL to continue</b><small>This erases everything on the R1 and replaces its system.</small></span><input type="text" id="word" autocomplete="off" spellcheck="false" placeholder="INSTALL"></label>
           <div class="row"><button class="link" id="back">Back</button><button class="go" id="start" disabled>Start installation</button></div>
         </div>
