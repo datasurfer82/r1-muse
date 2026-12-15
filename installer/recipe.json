@@ -1,5 +1,5 @@
 {
-  "installer": "1.3.5",
+  "installer": "1.3.6",
   "app": "1.7",
   "name": "CipherOS 6",
   "archive": {
@@ -35,10 +35,21 @@
       "partition": "system_{slot}",
       "file": "system.img",
       "logical": true,
-      "patch": {
-        "offset": 1306045236,
-        "from": "key 116   POWER\n",
-        "to": "key 116 PAIRING\n"
+      "patches": {
+        "keyMaps": [
+          {
+            "offset": 1306045236,
+            "from": "key 116   POWER\n",
+            "to": "key 116 PAIRING\n"
+          }
+        ],
+        "stableBle": [
+          {
+            "offset": 563548669,
+            "from": "####################################\n# from variable PRODUCT_SYSTEM_DEFAULT_PROPERTIES\n####################################\n",
+            "to": "bluetooth.core.gap.le.privacy.enabled=false\n# from variable PRODUCT_SYSTEM_DEFAULT_PROPERTIES\n#############################\n"
+          }
+        ]
       }
     },
     {
@@ -51,7 +62,21 @@
       "op": "flash",
       "partition": "product_{slot}",
       "file": "product.img",
-      "logical": true
+      "logical": true,
+      "patches": {
+        "keyMaps": [
+          {
+            "offset": 1929523588,
+            "from": "key 108   VOLUME_DOWN\n",
+            "to": "key 108     DPAD_DOWN\n"
+          },
+          {
+            "offset": 1929523610,
+            "from": "key 103   VOLUME_UP\n",
+            "to": "key 103     DPAD_UP\n"
+          }
+        ]
+      }
     },
     {
       "op": "flash",

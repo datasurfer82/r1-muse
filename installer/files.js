@@ -28,6 +28,39 @@ export async function entries(file) {
   return found;
 }
 
+/** Validates fixed-offset replacements and keeps the other image bytes as Blob slices. */
+export async function patchImage(image, patches, name) {
+  const encoder = new TextEncoder();
+  const parts = [];
+  let end = 0;
+  for (const { offset, from, to } of [...patches].sort((a, b) => a.offset - b.offset)) {
+    const expected = encoder.encode(from);
+    const replacement = encoder.encode(to);
+    const next = offset + expected.length;
+    if (expected.length === 0 || expected.length !== replacement.length ||
+        !Number.isSafeInteger(offset) || offset < end || next > image.size) {
+      throw new Error(name + ': invalid patch at byte ' + offset);
+    }
+    const actual = new Uint8Array(await image.slice(offset, next).arrayBuffer());
+    if (!expected.every((byte, index) => byte === actual[index])) {
+      throw new Error(name + ': patch source bytes differ at byte ' + offset);
+    }
+    parts.push(image.slice(end, offset), replacement);
+    end = next;
+  }
+  return new Blob([...parts, image.slice(end)]);
+}
+
+export async function preparePatchedImages(steps, options, loadImage) {
+  const images = new Map();
+  for (const { file, patches } of steps) {
+    if (!patches) continue;
+    const selected = options.flatMap(option => patches[option] ?? []);
+    if (selected.length) images.set(file, await patchImage(await loadImage(file), selected, file));
+  }
+  return images;
+}
+
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
   0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,

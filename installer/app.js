@@ -1,13 +1,14 @@
 import { catchPreloader, FILTER as PRELOADER } from './preloader.js';
 import { Fastboot, FILTER as IN_FASTBOOT } from './fastboot.js';
 import { Adb, FILTER as IN_ANDROID } from './adb.js';
-import { entries, sha256 } from './files.js';
+import { entries, preparePatchedImages, sha256 } from './files.js';
 import { createR1 } from './r1.js';
 
 const $ = id => document.getElementById(id);
 const recipe = await (await fetch('recipe.json')).json();
 $('version').textContent = 'Installer ' + recipe.installer + ' · Muse app ' + recipe.app;
 const state = { link: null, demo: false, files: null, checks: {}, step: 'connect' };
+const patchSwitches = { keyMaps: 'patch-switch', stableBle: 'ble-patch-switch' };
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 /** When the computer will not hand the R1 to the browser, says what to do on this system. */
@@ -269,6 +270,8 @@ function mark(key, label, ok, detail) {
 
 async function check() {
   $('checks').innerHTML = ''; state.checks = {}; state.files = null; $('file-row').classList.toggle('done', state.demo);
+  state.archiveSelection = null; state.patchPreparation = null; state.patchInputs = null;
+  $('archive').value = '';
   $('start').disabled = true;
   pill('busy', 'Preflight verification', 'Preflight');
   face({ left: 'CHECK', right: 'CIPHER', big: 'SCAN', word: 'Verifying', foot: 'PREFLIGHT', look: 'busy' });
@@ -282,8 +285,11 @@ async function check() {
   state.slot = await getvar('current-slot');
   mark('slot', 'Active slot found', state.slot === 'a' || state.slot === 'b', 'slot ' + String(state.slot ?? 'unknown').toUpperCase() + ' now; the install follows the R1 if it changes');
   $('locked-help').hidden = state.checks.unlocked !== false;
-  mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
-  if (!state.demo && !Object.values(state.checks).includes(false)) {
+  if (!state.archiveSelection) {
+    mark('archive', 'CipherOS archive', state.demo ? true : null, state.demo ? 'simulated' : 'not chosen yet');
+    await checkPatches();
+  }
+  if (!state.demo && !state.archiveSelection && !Object.values(state.checks).includes(false)) {
     pill('ok', 'Fastboot connected · Choose the CipherOS archive');
     face({ left: 'CHECK', right: 'CIPHER', big: '…', word: 'Choose the archive', foot: 'PREFLIGHT' });
   }
@@ -293,28 +299,80 @@ $('rerun').onclick = check;
 $('archive').onchange = async event => {
   const file = event.target.files[0];
   if (!file) return;
+  const selection = {};
+  state.archiveSelection = selection;
+  state.files = null; state.patchPreparation = null; state.patchInputs = null;
+  $('file-row').classList.remove('done');
   mark('archive', 'CipherOS archive', null, 'checking 0%');
+  checkPatches();
   pill('busy', 'Verifying the CipherOS archive');
   try {
     if (file.size !== recipe.archive.size) throw new Error('wrong size: not the expected archive');
     const sum = await sha256(file, done => {
+      if (state.archiveSelection !== selection) throw new Error('Archive selection changed');
       mark('archive', 'CipherOS archive', null, 'checking ' + Math.round(done * 100) + '%');
       face({ left: 'CHECK', right: 'CIPHER', big: Math.round(done * 100) + '%', word: 'Verifying CipherOS', foot: 'PREFLIGHT', percent: done * 100, look: 'busy' });
     });
     if (sum !== recipe.archive.sha256) throw new Error('checksum differs');
-    state.files = await entries(file);
-    const missing = recipe.steps.filter(step => step.file && !state.files[step.file]).map(step => step.file);
+    const files = await entries(file);
+    if (state.archiveSelection !== selection) return;
+    const missing = recipe.steps.filter(step => step.file && !files[step.file]).map(step => step.file);
     if (missing.length) throw new Error('missing ' + missing.join(', '));
     mark('archive', 'CipherOS archive', true, 'sha256 ' + sum.slice(0, 12) + '… matches');
     const archiveFocused = document.activeElement === event.target;
     $('file-row').classList.add('done');
     if (archiveFocused) $('backup').focus();
     log('OK', 'Archive checksum ' + sum.slice(0, 8) + '…' + sum.slice(-6));
-  } catch (error) { mark('archive', 'CipherOS archive', false, error.message); log('ERR', 'Archive: ' + error.message); }
+    state.files = files;
+    state.patchInputs = new Map();
+    await checkPatches();
+  } catch (error) {
+    if (state.archiveSelection !== selection) return;
+    mark('archive', 'CipherOS archive', false, error.message);
+    log('ERR', 'Archive: ' + error.message);
+  }
 };
 
+function selectedPatches() {
+  return Object.keys(patchSwitches).filter(option => $(patchSwitches[option]).checked);
+}
+
+async function checkPatches() {
+  const result = (ok, detail) => mark('patches', 'Firmware patches', ok, detail);
+  const options = selectedPatches();
+  if (!options.length) {
+    state.patchPreparation = null;
+    return result(true, 'all patches disabled in Settings');
+  }
+  if (state.demo) return result(true, 'simulated');
+  if (!state.files) return result(null, 'waiting for the archive');
+  const optionKey = options.join();
+  if (state.patchPreparation?.optionKey !== optionKey) {
+    const files = state.files, inputs = state.patchInputs;
+    const images = preparePatchedImages(recipe.steps, options, name => {
+      if (!inputs.has(name)) inputs.set(name, files[name]());
+      return inputs.get(name);
+    });
+    state.patchPreparation = { optionKey, images };
+  }
+  const preparation = state.patchPreparation;
+  result(null, 'checking the selected patches');
+  try {
+    const images = await preparation.images;
+    if (state.patchPreparation === preparation) result(true, [...images.keys()].join(' and ') + ' verified');
+  } catch (error) {
+    if (state.patchPreparation === preparation) {
+      result(false, error.message);
+      log('ERR', error.message);
+    }
+  }
+}
+
+for (const id of Object.values(patchSwitches)) $(id).onchange = checkPatches;
+
 function ready() {
-  const passed = state.checks.archive === true && Object.values(state.checks).every(value => value === true);
+  const passed = state.checks.archive === true && state.checks.patches === true &&
+    Object.values(state.checks).every(value => value === true);
   $('start').disabled = !(passed && $('backup').checked && $('word').value.trim() === 'INSTALL');
   if (passed && state.step === 'check') {
     pill('ok', 'Preflight passed', 'Preflight passed');
@@ -355,6 +413,8 @@ function rebooting(word) {
 }
 
 $('start').onclick = async () => {
+  const files = state.files, options = selectedPatches(), preparation = state.patchPreparation;
+  for (const id of Object.values(patchSwitches)) $(id).disabled = true;
   show('run');
   $('run-recovery').before($('again'));
   $('again-hint').hidden = false;
@@ -366,6 +426,12 @@ $('start').onclick = async () => {
   log('INFO', 'Backup confirmed by the operator.');
   const finished = [];
   try {
+    let images = new Map();
+    if (options.length && !state.demo) {
+      if (preparation?.optionKey !== options.join()) throw new Error('Verify the firmware patches before starting the installation.');
+      images = await preparation.images;
+    }
+    state.patchPreparation = null; state.patchInputs = null;
     for (const [i, step] of steps.entries()) {
       const named = step.partition?.replace('{slot}', state.slot ?? 'a');
       const title = step.say || (step.op === 'flash' ? 'Writing ' + named : step.op === 'erase' ? 'Erasing ' + named : 'Checking');
@@ -383,12 +449,13 @@ $('start').onclick = async () => {
       };
       overall(0); log('INFO', title);
       if (state.demo) { for (let p = 0; p <= 1; p += .25) { overall(p); await wait(220); } }
-      else await run(step, overall);
+      else await run(step, overall, files, images);
       finished.push(title); $('chip-' + i).className = 'past';
     }
     $('bar').value = 100; $('pct').textContent = '100%';
     state.systemInstalled = true;
-    $('tag-keys').hidden = !$('patch-switch').checked;
+    state.keyMapsInstalled = options.includes('keyMaps');
+    state.stableBleInstalled = options.includes('stableBle');
     face({ left: 'CIPHER', right: '● LIVE', big: '✓', word: 'CipherOS installed', foot: 'STARTING', look: 'ok' });
     pill('ok', 'CipherOS 6 installed', 'Rabbit R1 · CipherOS');
     log('OK', 'Install finished.'); toast('CipherOS installed on Rabbit R1');
@@ -404,15 +471,7 @@ $('start').onclick = async () => {
   } finally { clearInterval(clock); }
 };
 
-/** Swaps a few bytes in an image, after checking the bytes there are the expected ones. */
-async function patched(image, { offset, from, to }) {
-  if (from.length !== to.length) throw new Error('Patch sizes differ');
-  const there = await image.slice(offset, offset + from.length).text();
-  if (there !== from) throw new Error('The system image is not the expected one: key map not found');
-  return new Blob([image.slice(0, offset), to, image.slice(offset + to.length)]);
-}
-
-async function run(step, progress) {
+async function run(step, progress, files, images) {
   step = { ...step, partition: step.partition?.replace('{slot}', state.slot), is: step.is?.replace('{slot}', state.slot) };
   const link = () => state.link;
   if (step.op === 'mode') {
@@ -431,12 +490,12 @@ async function run(step, progress) {
     const got = await link().getvar(step.var);
     if (got !== step.is) throw new Error(step.var + ' is ' + got + ', expected ' + step.is);
   } else if (step.op === 'wipe-super') {
-    await link().wipeSuper(await state.files[step.file]());
+    await link().wipeSuper(await files[step.file]());
   } else if (step.op === 'flash') {
-    let image = await state.files[step.file]();
-    if (step.patch && $('patch-switch').checked) { image = await patched(image, step.patch); log('OK', 'Side button key map patched into ' + step.file); }
+    const image = images.get(step.file) ?? await files[step.file]();
     if (step.logical) await link().resize(step.partition, image);
     await link().flash(step.partition, image, progress);
+    if (images.delete(step.file)) log('OK', 'Patched ' + step.file + ' written');
   } else if (step.op === 'erase') {
     await link().erase(step.partition);
   } else if (step.op === 'reboot') {
@@ -473,7 +532,8 @@ function finish(auto) {
   $('done-auto').hidden = $('tag-muse').hidden = !auto; $('done-manual').hidden = auto;
   $('done-pairing-help').hidden = !auto;
   $('tag-system').hidden = !state.systemInstalled;
-  $('tag-keys').hidden = !state.systemInstalled || !$('patch-switch').checked;
+  $('tag-keys').hidden = !state.keyMapsInstalled;
+  $('tag-stable-ble').hidden = !state.stableBleInstalled;
   $('reset-after-install').hidden = !state.systemInstalled;
   $('unit').textContent = auto ? 'Android · Muse installed' : 'Android · Set up Muse manually';
   $('done-title').textContent = auto ? 'Muse is on your R1' : state.systemInstalled ? 'CipherOS is on your R1' : 'Finish setting up Muse';
@@ -507,6 +567,19 @@ async function muse() {
     if (!screen.includes('480x640')) throw new Error('That device is not an R1 (its screen is ' + screen + '). Nothing was installed.');
     row('m-link', 'ok', 'Android ' + await adb.shell('getprop ro.build.version.release'));
     log('OK', 'R1 reached over adb.');
+    if (state.keyMapsInstalled) {
+      const layout = '/product/usr/keylayout/och1970_holl_key.kl';
+      const wheel = await adb.shell(`dumpsys input | grep -Fq 'KeyLayoutFile: ${layout}' && cat '${layout}'`).catch(() => '');
+      const mapped = /^key +103 +DPAD_UP$/m.test(wheel) && /^key +108 +DPAD_DOWN$/m.test(wheel);
+      log(mapped ? 'OK' : 'WARN', mapped ? 'Android loaded the DPAD wheel map.' : 'Could not verify the DPAD wheel map in Android.');
+      if (skipped) return adb.close();
+    }
+    if (state.stableBleInstalled) {
+      const privacy = await adb.shell('getprop bluetooth.core.gap.le.privacy.enabled').catch(() => '');
+      const disabled = privacy === 'false';
+      log(disabled ? 'OK' : 'WARN', disabled ? 'Android reports BLE address rotation disabled.' : 'Could not verify the stable BLE address setting in Android.');
+      if (skipped) return adb.close();
+    }
     pill('ok', 'Android connected · Setting up Muse', 'Setting up Muse');
 
     say('Installing Muse'); row('m-app', 'now', 'fetching the app');

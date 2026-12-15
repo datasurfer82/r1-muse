@@ -63,12 +63,14 @@ Open [r1-muse.pages.dev](https://r1-muse.pages.dev/) in Chrome and select **Get 
 | Stage | What the page does |
 |---|---|
 | Connect | Finds the R1 in fastboot, or running Android. An R1 on Android can be restarted into fastboot from the page. |
-| Preflight | Checks the model, the unlock state and the archive's hash. Nothing is written before **Start Installation**. |
-| Install | Writes CipherOS to the slot the R1 is on, with the side-button key map, and erases user data. |
+| Preflight | Checks the model, the unlock state, the archive's hash and the bytes used for the enabled patches. Nothing is written before **Start Installation**. |
+| Install | Writes CipherOS to the slot the R1 is on and erases user data. By default it maps the side button for push-to-talk and the wheel to Android's up and down directional keys. |
 | Muse | Installs the app, applies its settings, joins Wi-Fi and sends the SDK token to the R1. |
 | Complete | The R1 opens pairing. Add it as a gadget in the Muse phone app. |
 
 The archive and the SDK token go from the browser to the R1 over USB. Neither is uploaded.
+
+To opt in to a non-rotating Bluetooth Low Energy address, enable **Stable BLE address** in the flasher's **Settings** before starting installation. This makes the R1 recognizable to nearby BLE scanners over time. After Android starts, the flasher checks the setting and records the result in **Logs**.
 
 | Computer | Before connecting |
 |---|---|

@@ -225,7 +225,7 @@
 
         <div data-install-step="done" hidden>
           <h3>Finished on your R1</h3>
-          <ul class="tags"><li id="tag-system">✓ System written</li><li id="tag-keys">✓ Side button key map</li><li id="tag-muse">✓ Muse installed</li></ul>
+          <ul class="tags"><li id="tag-system">✓ System written</li><li id="tag-keys">✓ Side button and wheel maps written</li><li id="tag-stable-ble" hidden>✓ Stable BLE patch written</li><li id="tag-muse">✓ Muse installed</li></ul>
           <div id="done-pairing-help">
             <h3>Pairing and updates</h3>
             <p>Pairing stays open for two minutes. If the R1 says <b>Pairing closed</b>, press and hold an empty part of its screen and choose <b>Pair with Muse</b>.</p>
@@ -310,7 +310,8 @@
       <h1>Settings</h1>
       <div class="panel">
         <label class="switch"><span><b>Demo mode</b><small>Walk through every screen without a device. Nothing is written.</small></span><input type="checkbox" id="demo-switch"><i></i></label>
-        <label class="switch"><span><b>Side button key map</b><small>Changes the system image so holding the side button talks to Muse.</small></span><input type="checkbox" id="patch-switch" checked><i></i></label>
+        <label class="switch"><span><b>Side button and scroll wheel mappings</b><small>Sets the side button to push-to-talk and the wheel to directional input.</small></span><input type="checkbox" id="patch-switch" checked><i></i></label>
+        <label class="switch"><span><b>Stable BLE address</b><small>Disables Bluetooth Low Energy address rotation. Nearby scanners can recognize the R1 over time.</small></span><input type="checkbox" id="ble-patch-switch"><i></i></label>
       </div>
       <div class="panel"><h2>Archive</h2><p class="mono" id="archive-facts"></p></div>
     </div>
