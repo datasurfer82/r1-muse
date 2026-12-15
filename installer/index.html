@@ -8,12 +8,15 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body data-page="home">
-<aside>
+<aside class="showcase">
   <div class="brand"><span class="mark"></span><b>R1-Muse</b><small id="mode">CipherOS 6</small></div>
-  <div class="scene" id="scene">
-    <div class="floor"></div>
+  <div class="device" id="device">
+    <div class="scene" id="scene">
+      <p class="model-fallback" id="model-fallback" hidden>The 3D preview is unavailable.</p>
+      <div class="floor"></div>
+    </div>
+    <span class="pill wait" id="pill" role="status" aria-atomic="true"><i></i><span>Waiting for Rabbit R1</span></span>
   </div>
-  <span class="pill wait" id="pill"><i></i><span>Waiting for Rabbit R1</span></span>
   <p class="caption">What you end up with: your Muse on the R1, ready when you hold the side button. The avatar shown is an example.</p>
   <div class="foot">
     <div class="unit"><div><b>Rabbit R1</b><span id="unit-state">NOT LINKED</span></div><small id="unit">Plug in, then select Connect R1</small></div>
@@ -23,10 +26,11 @@
 </aside>
 
 <div class="work">
-<nav>
+<nav aria-label="Installer navigation">
   <button data-page="home" class="on">Home</button>
   <button data-page="install">Install <em id="badge">Idle</em></button>
   <button data-page="recovery">Help</button>
+  <button data-page="rescue">Recovery</button>
   <button data-page="logs">Logs <em id="lines">0</em></button>
   <button data-page="settings">Settings</button>
 </nav>
@@ -41,6 +45,7 @@
         <li><b>It erases the R1</b>The bootloader must be unlocked first. The page checks, and shows how.</li>
       </ul>
       <div class="row mid"><button class="go" id="begin">Get started</button><button class="ghost" data-go="recovery">Before you start</button></div>
+      <button class="rescue-button" data-go="rescue"><span aria-hidden="true">✚</span><span><b>Bricked? It’s not over!</b><small>Find recovery help for your R1 →</small></span></button>
       <h2 class="works-title">What works on the R1</h2>
       <ul class="works">
         <li><b>Your avatar</b>Your own Muse avatar, its animations and theme colour. It reacts to touch.</li>
@@ -61,60 +66,47 @@
     </div>
   </section>
 
-  <section id="install" class="page">
-    <ol class="steps" id="steps"><li class="now"><b>1</b>Connect</li><li><b>2</b>Preflight</li><li><b>3</b>Install</li><li><b>4</b>Muse</li><li><b>5</b>Complete</li></ol>
+  <section id="install" class="page" aria-label="Installation workspace">
+    <ol class="steps" id="steps" aria-label="Installation progress"><li class="now" aria-current="step"><b>1</b>Connect</li><li><b>2</b>Preflight</li><li><b>3</b>Install</li><li><b>4</b>Muse</li><li><b>5</b>Complete</li></ol>
     <div class="stage" id="stage">
-      <div class="right-col">
-        <div class="panel" id="panel-connect">
+      <div class="install-task">
+        <div data-install-step="connect">
           <h2>Connect your R1</h2>
-          <p>Plug the R1 in with a USB-C data cable and select <b>Connect R1</b>. The page works out what state it is in and offers the next step.</p>
-          <ol class="how">
-            <li><b>Already on Android (CipherOS or LineageOS):</b> the page can restart it into fastboot for you, or just add Muse.</li>
-            <li><b>Still on rabbitOS:</b> its bootloader is locked and must be unlocked first. rabbit documents how: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. That step erases the R1 and voids its warranty. Come back here when it is done.</li>
-            <li><b>Showing FASTBOOT mode:</b> ready to install.</li>
-          </ol>
+          <p>Plug a USB-C data cable directly into your computer and the R1. If the R1 is already in fastboot or running Android, select <b>Connect R1</b> and choose it in Chrome.</p>
+          <div class="row mid"><button class="go" id="connect">Connect R1</button></div>
           <div class="ask" id="on-android" hidden>
             <h3>Your R1 is running Android</h3>
             <p>It is connected, but it is not in fastboot, which an install needs. Choose what you want to do.</p>
             <div class="row"><button class="go" id="to-fastboot-now">Restart it into fastboot</button><button class="ghost" id="muse-now">Set up Muse only</button></div>
             <p class="hint">Restarting into fastboot changes nothing on the R1. Installing afterwards erases it.</p>
           </div>
-          <p class="note" id="connect-note"></p>
-          <div class="row"><span></span><button class="go" id="connect">Connect R1</button></div>
+          <p class="note" id="connect-note" role="status"></p>
+          <p class="stock-warning"><b>Still on rabbitOS?</b> Follow <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">rabbit’s bootloader unlock guide</a> first. Unlocking erases the R1 and voids its warranty.</p>
+          <details class="install-details" id="connect-modes">
+            <summary>Which mode is my R1 in?</summary>
+            <ul class="how">
+              <li><b>Android (CipherOS or LineageOS).</b> You can restart it into fastboot or set up Muse only.</li>
+              <li><b>FASTBOOT on screen.</b> Connect the cable and select Connect R1.</li>
+            </ul>
+          </details>
         </div>
 
-        <div class="panel" id="panel-check" hidden>
-          <div class="head"><div><h2>Preflight Checks</h2><p>The R1, the CipherOS archive and your go-ahead.</p></div><button class="ghost small" id="rerun">Re-run</button></div>
-          <ul class="checks" id="checks"></ul>
-          <div class="ask" id="locked-help" hidden>
-            <h3>This R1's bootloader is locked</h3>
-            <p>Nothing was changed. CipherOS cannot be installed until the bootloader is unlocked, and this page does not do that step.</p>
-            <ol class="how">
-              <li>Follow rabbit's own guide: <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">unlock bootloader rabbit r1</a>. You switch on developer mode in the rabbithole, choose <b>unlock</b> under device modification, then unlock in fastboot.</li>
-              <li>rabbit's <a href="https://rabbit-hmi-oss.github.io/flashing/" target="_blank" rel="noopener">R1 Flash Tool</a> puts a rabbitOS R1 into fastboot, and brings rabbitOS back later if you want it.</li>
-              <li>Unlocking erases the R1 and, in rabbit's words, will "permanently void the warranty".</li>
-            </ol>
-            <p class="hint">Then put the R1 back in fastboot, reload this page and connect again.</p>
+        <div data-install-step="check" hidden>
+          <h2>Prepare to install</h2>
+          <p>Select the CipherOS archive and acknowledge that installation erases the R1.</p>
+          <div class="file" id="file-row">
+            <label for="archive"><b>Choose the CipherOS 6 archive</b></label>
+            <input type="file" id="archive" accept=".zip" aria-describedby="archive-help">
+            <small id="archive-help">Download <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project (2 GB).</small>
           </div>
-          <label class="file" id="file-row">
-            <input type="file" id="archive" accept=".zip">
-            <b>Select here to choose the CipherOS 6 file from your computer</b>
-            <small>Not downloaded yet? Get <a id="archive-link" target="_blank" rel="noopener"></a> from the CipherOS project first (2 GB), then come back and choose it here.</small>
-          </label>
           <label class="tick"><input type="checkbox" id="backup"><span><b>I understand this erases the R1</b><small>Everything on it is removed, rabbitOS included. rabbit's Flash Tool can bring rabbitOS back.</small></span></label>
           <label class="tick word"><span><b>Type INSTALL to continue</b><small>This erases everything on the R1 and replaces its system.</small></span><input type="text" id="word" autocomplete="off" spellcheck="false" placeholder="INSTALL"></label>
           <div class="row"><button class="link" id="back">Back</button><button class="go" id="start" disabled>Start installation</button></div>
         </div>
 
-        <div id="panel-muse" class="panel" hidden>
+        <div data-install-step="muse" hidden>
           <h2>Set up Muse</h2>
           <p>The page now installs Muse on the R1 over the same cable. Leave it plugged in.</p>
-          <ul class="checks">
-            <li id="m-link"><span>R1 running Android<small>not started</small></span><em>WAITING</em></li>
-            <li id="m-app"><span>Muse installed<small>not started</small></span><em>WAITING</em></li>
-            <li id="m-wifi"><span>Wi-Fi joined<small>not started</small></span><em>WAITING</em></li>
-            <li id="m-token"><span>SDK token stored<small>not started</small></span><em>WAITING</em></li>
-          </ul>
           <div class="ask" id="m-pick" hidden>
             <h3>Your turn: let Chrome see the R1 again</h3>
             <p>The R1 is on Android now. Chrome treats that as a new device and needs your OK.</p>
@@ -128,65 +120,149 @@
           <div class="ask" id="m-apk" hidden>
             <h3>Your turn: choose the Muse app file</h3>
             <p>Download <code>r1-muse.apk</code> from the project's <a href="https://github.com/datasurfer82/r1-muse/releases/latest" target="_blank" rel="noopener">latest release</a>, then choose it here.</p>
-            <input type="file" id="m-apk-in" accept=".apk">
+            <input type="file" id="m-apk-in" accept=".apk" aria-label="Muse APK">
           </div>
           <form class="ask" id="m-wifi-ask" hidden>
             <h3>Your turn: put the R1 on Wi-Fi</h3>
             <p>Choose your network and type its password. They go down the cable to the R1 and nowhere else.</p>
-            <div class="row"><input type="text" id="m-ssid" list="m-ssids" autocomplete="off" spellcheck="false" placeholder="Network name"><datalist id="m-ssids"></datalist></div>
-            <div class="row"><input type="password" id="m-pass" autocomplete="off" placeholder="Wi-Fi password (leave empty if none)"><button class="go" id="m-wifi-go">Join</button></div>
+            <div class="row"><input type="text" id="m-ssid" list="m-ssids" autocomplete="off" spellcheck="false" aria-label="Network name" placeholder="Network name"><datalist id="m-ssids"></datalist></div>
+            <div class="row"><input type="password" id="m-pass" autocomplete="off" aria-label="Wi-Fi password (optional)" placeholder="Wi-Fi password (optional)"><button class="go" id="m-wifi-go">Join</button></div>
             <p class="hint">Or do it on the R1: swipe down from the top of its screen, hold the Wi-Fi tile, and pick your network.</p>
           </form>
           <form class="ask" id="m-token-ask" hidden>
             <h3>Your turn: give the R1 a Muse SDK token</h3>
             <p>Create one at <a href="https://gadgets.muse.ai/settings/sdk-tokens" target="_blank" rel="noopener">gadgets.muse.ai/settings/sdk-tokens</a> and paste it here. It goes down the cable to the R1 and nowhere else. The page does not keep it.</p>
-            <div class="row"><input type="password" id="m-token-in" autocomplete="off" spellcheck="false" placeholder="SDK token"><button class="go" id="m-token-go">Send to the R1</button></div>
+            <div class="row"><input type="password" id="m-token-in" autocomplete="off" spellcheck="false" aria-label="SDK token" placeholder="SDK token"><button class="go" id="m-token-go">Send to the R1</button></div>
           </form>
           <p class="note" id="m-note"></p>
           <div class="row"><button class="link" id="m-skip">Skip: I will set up Muse by hand</button></div>
         </div>
 
-        <div id="panel-run" class="stack" hidden>
-          <div class="panel">
-            <div class="head"><div><h2 id="run-title">Installing</h2><p>Rabbit R1 · CipherOS 6</p></div><div class="pct"><b id="pct">0%</b><small id="clock">0s elapsed</small></div></div>
-            <div class="bar"><i id="bar"></i></div>
-            <ul class="chips" id="chips"></ul>
-            <p class="warn"><b>Do not unplug your Rabbit R1</b> while its partitions are written.</p>
-            <div class="ask" id="again" hidden>
-              <h3>Your turn: let Chrome see the R1 again</h3>
-              <p>The R1 restarted, as planned. Chrome treats it as a new device and needs your OK before the install can go on.</p>
-              <ol class="how">
-                <li>Leave the R1 alone. Do not pick anything from the menu on its screen.</li>
-                <li>Select the button below, choose the R1 in Chrome's list, then select Connect.</li>
-              </ol>
-              <button class="go" id="again-go">Choose the R1 in Chrome</button>
-              <p class="hint">The install carries on by itself after that. It asks once more near the end.</p>
-            </div>
+        <div data-install-step="run" hidden>
+          <div class="head"><div><h2 id="run-title">Installing</h2><p>Rabbit R1 · CipherOS 6</p></div><div class="pct"><b id="pct">0%</b><small id="clock">0s elapsed</small></div></div>
+          <progress class="bar" id="bar" max="100" value="0" aria-label="CipherOS installation progress"></progress>
+          <p class="warn"><b>Do not unplug your Rabbit R1</b> while its partitions are written.</p>
+          <div class="ask" id="again" hidden>
+            <h3>Reconnect in Chrome</h3>
+            <p>The R1 restarted. Chrome needs permission to reconnect.</p>
+            <ol class="how">
+              <li>Leave the menu on the R1’s screen as it is.</li>
+              <li>Choose the R1 in Chrome’s list, then select Connect.</li>
+            </ol>
+            <button class="go" id="again-go">Choose the R1 in Chrome</button>
+            <p class="hint" id="again-hint">Installation resumes automatically. Chrome will ask again near the end.</p>
           </div>
-          <div class="panel logbox">
-            <div class="label">Activity log</div>
-            <pre class="tail" id="tail"></pre>
-          </div>
+          <div class="row mid" id="run-recovery" hidden><button class="ghost" data-go="rescue">Open Recovery</button></div>
+        </div>
+
+        <div data-install-step="done" hidden>
+          <h2 id="done-title">Muse is on your R1</h2>
+          <p class="sub" id="done-sub">Last step: pair it with Muse on your phone.</p>
+          <ol class="how wide" id="done-auto">
+            <li>The R1 now says <b>In Muse on your phone, add a gadget</b>. Open <b>Muse</b> on your phone, add a gadget, and choose the R1 from the list.</li>
+            <li>When the R1 shows your avatar, hold the side button and talk.</li>
+          </ol>
+          <ol class="how wide" id="done-manual" hidden>
+            <li id="reset-after-install">If the R1 shows <b>Can't load Android system</b>, choose <b>Factory data reset</b> with the wheel and the side button. It then starts normally.</li>
+            <li>Run <code>scripts/install.sh</code> from the project to add Muse, then <code>scripts/import-token.sh</code>.</li>
+            <li>Open Muse on your phone and add a gadget.</li>
+          </ol>
+          <div class="row mid"><button class="go" id="restart">Install Another Device</button><button class="ghost" data-go="logs">View Logs</button></div>
         </div>
       </div>
 
-      <div id="panel-done" class="center" hidden>
-        <h1 id="done-title">Muse is on your R1</h1>
-        <p class="sub" id="done-sub">Last step: pair it with Muse on your phone.</p>
-        <ul class="tags"><li>✓ System written</li><li id="tag-keys">✓ Side button key map</li><li id="tag-muse">✓ Muse installed</li></ul>
-        <ol class="how wide" id="done-auto">
-          <li>The R1 now says <b>In Muse on your phone, add a gadget</b>. Open <b>Muse</b> on your phone, add a gadget, and choose the R1 from the list.</li>
-          <li>Pairing stays open for two minutes. If the R1 says <b>Pairing closed</b>, press and hold an empty part of its screen and choose <b>Pair with Muse</b>.</li>
-          <li>When the R1 shows your avatar, hold the side button and talk.</li>
-          <li>USB debugging stays on, so this page can update the R1 later. To switch it off, open <b>Settings &gt; System &gt; Developer options</b> on the R1.</li>
-        </ol>
-        <ol class="how wide" id="done-manual" hidden>
-          <li>If the R1 shows <b>Can't load Android system</b>, choose <b>Factory data reset</b> with the wheel and the side button. It then starts normally.</li>
-          <li>Run <code>scripts/install.sh</code> from the project to add Muse, then <code>scripts/import-token.sh</code>.</li>
-          <li>Open Muse on your phone and add a gadget.</li>
-        </ol>
-        <div class="row mid"><button class="go" id="restart">Install Another Device</button><button class="ghost" data-go="logs">View Logs</button></div>
+      <div class="install-device" id="install-device"></div>
+
+      <div class="install-context">
+        <div data-install-step="connect">
+          <h3>Start from a powered-off R1</h3>
+          <ol class="how">
+            <li>Disconnect the cable and power off the R1.</li>
+            <li>Select <b>Catch preloader</b>, then reconnect the cable.</li>
+            <li>Quickly choose <b>MT65** Preloader</b> in Chrome. It may appear for only 1.5 seconds.</li>
+          </ol>
+          <p class="hint">Catching the preloader leaves the bootloader lock and firmware intact.</p>
+          <div class="row mid"><button class="ghost" id="catch">Catch preloader</button><button class="ghost" id="cancel-catch" hidden>Cancel</button><button class="go" id="pick-fastboot" hidden>Choose fastboot device</button></div>
+          <p class="note" id="catch-status" role="status"></p>
+          <details class="install-details">
+            <summary>Connection troubleshooting</summary>
+            <p>If the catcher fails, use your existing manual fastboot entry method, then select Connect R1. Chrome may require separate serial and fastboot drivers or permissions.</p>
+            <button class="inline" data-go="recovery">Open connection help</button>
+          </details>
+        </div>
+
+        <div data-install-step="check" hidden>
+          <div class="head"><h3>Preflight checks</h3><button class="ghost small" id="rerun">Re-run</button></div>
+          <ul class="checks" id="checks"></ul>
+          <div class="ask" id="locked-help" hidden>
+            <h3>This R1's bootloader is locked</h3>
+            <p>Nothing was changed. CipherOS cannot be installed until the bootloader is unlocked, and this page does not do that step.</p>
+            <ol class="how">
+              <li>Follow <a href="https://www.rabbit.tech/support/article/unlock-bootloader-rabbit-r1" target="_blank" rel="noopener">rabbit’s bootloader unlock guide</a>. Enable developer mode in the rabbithole, choose <b>unlock</b> under device modification, then unlock in fastboot.</li>
+              <li>Use the preloader catcher to enter fastboot. rabbit's <a href="https://rabbit-hmi-oss.github.io/flashing/" target="_blank" rel="noopener">R1 Flash Tool</a> can restore rabbitOS later.</li>
+              <li>Unlocking erases the R1 and will permanently void its warranty.</li>
+            </ol>
+            <p class="hint">Then put the R1 back in fastboot, reload this page and connect again.</p>
+          </div>
+        </div>
+
+        <div data-install-step="run" hidden>
+          <h3>Installation activity</h3>
+          <ul class="chips" id="chips" aria-label="Installation operations"></ul>
+          <pre class="tail" id="tail" tabindex="0" aria-label="Recent installation activity"></pre>
+          <button class="inline" data-go="logs">View full log</button>
+        </div>
+
+        <div data-install-step="muse" hidden>
+          <h3>Setup progress</h3>
+          <ul class="checks">
+            <li id="m-link"><span>R1 running Android<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-app"><span>Muse installed<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-wifi"><span>Wi-Fi joined<small>not started</small></span><em>WAITING</em></li>
+            <li id="m-token"><span>SDK token stored<small>not started</small></span><em>WAITING</em></li>
+          </ul>
+        </div>
+
+        <div data-install-step="done" hidden>
+          <h3>Finished on your R1</h3>
+          <ul class="tags"><li id="tag-system">✓ System written</li><li id="tag-keys">✓ Side button and wheel maps written</li><li id="tag-stable-ble" hidden>✓ Stable BLE patch written</li><li id="tag-muse">✓ Muse installed</li></ul>
+          <div id="done-pairing-help">
+            <h3>Pairing and updates</h3>
+            <p>Pairing stays open for two minutes. If the R1 says <b>Pairing closed</b>, press and hold an empty part of its screen and choose <b>Pair with Muse</b>.</p>
+            <p class="hint">USB debugging stays on so this page can update the R1 later. To switch it off, open <b>Settings &gt; System &gt; Developer options</b> on the R1.</p>
+          </div>
+        </div>
       </div>
+    </div>
+  </section>
+
+  <section id="rescue" class="page">
+    <div class="doc">
+      <h1>Bricked? It’s not over!</h1>
+      <p class="sub">A scary screen or a failed install does not always mean your R1 is beyond help. Take a breath, find what you see below, and start with the least disruptive checks. Recovery is not guaranteed, but there are paths to try.</p>
+      <div class="panel"><h2>First, pause and take notes</h2>
+        <p>If a write is still in progress, leave the cable connected. If the installer has stopped, note the exact message and the last completed step in <button class="inline" data-go="logs">Logs</button>. Remove serial numbers, tokens, and personal information before sharing a log or photo.</p>
+        <p>Do not guess at partitions, switch slots, flash older images, or repeatedly retry a failed fastbootd transition. Flashing, unlocking and factory resets can erase data; read the instructions and understand the consequences before proceeding.</p>
+      </div>
+      <div class="panel"><h2>Choose the state you see</h2><p>Select a state to see what to do next.</p><div class="recovery-states">
+        <details><summary>“Can’t load Android system” on first boot</summary><p>Android could not load its data. After a fresh CipherOS install, the documented next step is <b>Factory data reset</b>, selected with the wheel and side button. This permanently erases user data; if you need anything on the device, stop and seek help first.</p></details>
+        <details><summary>dm-verity error, repeated restart, or power-off loop</summary><p>A verification failure or bootloop can mean the system cannot start safely. Stop flashing and do not retry fastbootd or flash older boot or vbmeta images. Save a sanitized log and seek recovery help; see <a href="https://github.com/nesdeq/r1metal-rabbit-r1" target="_blank" rel="noopener">r1metal</a> for its R1 recovery and flashing resources.</p></details>
+        <details><summary>FASTBOOT on the screen</summary><p>The bootloader is responding, which is a useful starting point. This is not the same as fastbootd. If an install failed, check the last step and seek help before writing anything else. To return to rabbitOS, see the stock restore option below.</p></details>
+        <details><summary>Black screen or nothing detected</summary><p>Charge the R1, try a known USB data cable directly connected to another port, and close other tools using the device. A powered-off R1 may only charge. The installer’s Connect screen describes its short-lived preloader catcher; if it does not work, stop and seek help rather than repeatedly flashing.</p></details>
+        <details><summary>Android starts but Muse does not</summary><p>This may be an app or pairing problem, not a bricked device. Check the installer’s setup instructions and connection before considering a reset. Uninstalling Muse or clearing its data removes pairing.</p></details>
+      </div></div>
+      <div class="panel"><h2>Common installer messages</h2><ul>
+        <li><b>“This device is not in fastboot” / “This device is not running Android with USB debugging”:</b> The selected USB device is not responding in the expected mode. Check the R1 screen and select the matching device; USB permissions can differ between modes.</li>
+        <li><b>“Another program on this computer is holding the R1”:</b> Close other Android tools or browser tabs using it, then reconnect. The <button class="inline" data-go="recovery">Help page</button> has driver and permission guidance.</li>
+        <li><b>“FAILED” or a changed slot:</b> A write or safety check did not complete as expected. Stop, preserve the sanitized log, and ask for help. Do not write to a different slot or retry blindly.</li>
+        <li><b>“Timed out waiting for READY” / “Preloader disconnected before READY”:</b> The brief preloader connection was missed or interrupted. Check the cable, port, driver and permission; the catcher is a separate connection from fastboot. If the R1 is in a bootloop or shows dm-verity errors, stop and seek help.</li>
+      </ul></div>
+      <div class="panel"><h2>Restore rabbitOS or get help</h2>
+        <p>rabbit’s <a href="https://rabbit-hmi-oss.github.io/flashing/" target="_blank" rel="noopener">R1 Flash Tool</a> offers a route back to stock rabbitOS for supported devices. Its page says developer mode and bootloader unlocking must already be enabled. Restoring firmware can erase data; read rabbit’s instructions first.</p>
+        <p><a href="https://github.com/nesdeq/r1metal-rabbit-r1" target="_blank" rel="noopener">Explore r1metal</a>, a separate R1 firmware project with a flasher and recovery resources. Its firmware replaces the existing system, so review its instructions and data-loss implications before using it.</p>
+        <p>Still unsure? <a href="https://github.com/datasurfer82/r1-muse/issues" target="_blank" rel="noopener">Open an R1-Muse issue</a> with the exact error, what appears on the screen, the last completed step, and a sanitized log. Never post tokens, serial numbers, or personal conversations.</p>
+      </div>
+      <div class="row mid"><button class="ghost" data-go="home">Back to home</button><button class="ghost" data-go="recovery">More help</button></div>
     </div>
   </section>
 
@@ -206,7 +282,7 @@
       </ul></div>
       <div class="panel"><h2>If the install stops</h2><ul>
         <li>Leave the R1 plugged in. Open Logs to see the last step that finished.</li>
-        <li>The R1 stays reachable in fastboot. Reload this page and run the install again from the start.</li>
+        <li>Do not repeat a failed fastbootd transition, especially after a dm-verity error. Save the log and seek recovery help.</li>
         <li>This page never writes the bootloader or the preloader.</li>
       </ul></div>
       <div class="panel"><h2>Get help, ask for a feature, contribute</h2><ul>
@@ -216,7 +292,7 @@
       </ul></div>
       <div class="panel"><h2>If the R1 will not start afterwards</h2><ul>
         <li><b>Can't load Android system:</b> choose Factory data reset on that screen.</li>
-        <li><b>Stuck on the logo for over ten minutes:</b> hold the side button to power off, enter fastboot, and install again.</li>
+        <li><b>Bootloop or dm-verity error:</b> stop retrying transitions. For an unrecoverable bootloop, see <a href="https://github.com/nesdeq/r1metal-rabbit-r1" target="_blank" rel="noopener">r1metal recovery guidance</a> and seek help before taking further action.</li>
         <li><b>Back to rabbitOS:</b> use rabbit's <a href="https://rabbit-hmi-oss.github.io/flashing/" target="_blank" rel="noopener">R1 Flash Tool</a>, or restore your own backup.</li>
       </ul></div>
     </div>
@@ -234,7 +310,8 @@
       <h1>Settings</h1>
       <div class="panel">
         <label class="switch"><span><b>Demo mode</b><small>Walk through every screen without a device. Nothing is written.</small></span><input type="checkbox" id="demo-switch"><i></i></label>
-        <label class="switch"><span><b>Side button key map</b><small>Changes the system image so holding the side button talks to Muse.</small></span><input type="checkbox" id="patch-switch" checked><i></i></label>
+        <label class="switch"><span><b>Side button and scroll wheel mappings</b><small>Sets the side button to push-to-talk and the wheel to directional input.</small></span><input type="checkbox" id="patch-switch" checked><i></i></label>
+        <label class="switch"><span><b>Stable BLE address</b><small>Disables Bluetooth Low Energy address rotation. Nearby scanners can recognize the R1 over time.</small></span><input type="checkbox" id="ble-patch-switch"><i></i></label>
       </div>
       <div class="panel"><h2>Archive</h2><p class="mono" id="archive-facts"></p></div>
     </div>
