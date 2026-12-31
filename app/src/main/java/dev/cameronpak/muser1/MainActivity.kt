@@ -1614,20 +1614,34 @@ class MainActivity : MuseActivity() {
     private fun mediaName(path: String) = java.security.MessageDigest.getInstance("SHA-256").digest(path.trimStart('/').toByteArray()).joinToString("") { "%02x".format(it) }.take(24) + ".img"
     private val picturesShown = mutableSetOf<String>()
     /** Muse also writes a picture into its text, as Markdown with a sandbox: address. Take those out and show them. */
-    private val inlinePicture = Regex("""!\[[^\]]*]\(sandbox:/*([^)\s]+)\)""")
+    private val inlinePicture = Regex("""!\[[^\]]*]\(((?:sandbox:|https://|/fs/raw/)[^)\s]+)\)""")
     private fun takeInlinePictures(text: String): String {
         val paths = inlinePicture.findAll(text).map { it.groupValues[1] }.toList()
         if (paths.isEmpty()) return text
         receiveImages("inline-" + mediaName(paths.joinToString()), paths, fresh = true)
         return text.replace(inlinePicture, "").replace(Regex("\n{3,}"), "\n\n").trim()
     }
+    private fun decodable(file: java.io.File): Boolean {
+        if (file.length() == 0L) return false
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth > 0) return true
+        return runCatching { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(file)) { d, _, _ -> d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE; d.setTargetSampleSize(16) }.recycle() }.isSuccess
+    }
     private suspend fun fetchPictures(link: MuseConnection, paths: List<String>): List<java.io.File> = withContext(Dispatchers.IO) {
         mediaDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(80)?.forEach { it.delete() }
-        paths.take(6).mapNotNull { path -> runCatching {
+        paths.take(6).mapNotNull { raw -> runCatching {
+            val path = raw.removePrefix("sandbox:").trimStart('/')
+                .let { if (it.startsWith("fs/raw/")) java.net.URLDecoder.decode(it.removePrefix("fs/raw/").substringBefore('?'), "UTF-8") else it }
+            if (raw.startsWith("https://")) return@runCatching fetchPublicImage(raw)
             val file = java.io.File(mediaDir, mediaName(path))
-            if (file.length() == 0L) file.writeBytes(link.file(path) ?: return@runCatching null)
-            file
-        }.getOrNull() }
+            // An older failed/truncated download used to be kept forever and never render.
+            if (!decodable(file)) {
+                file.delete()
+                file.writeBytes(link.file(path) ?: return@runCatching null)
+            }
+            if (decodable(file)) file else { android.util.Log.w("MuseR1", "picture undecodable: ${file.length()} bytes"); file.delete(); null }
+        }.getOrElse { android.util.Log.w("MuseR1", "picture fetch failed", it); null } }
     }
     private fun keepPictures(key: String, files: List<java.io.File>) {
         val turn = activeTurn?.takeIf { sending } ?: ConversationTurn().also { history.add(it) }
@@ -1639,20 +1653,25 @@ class MainActivity : MuseActivity() {
         val seen = getSharedPreferences("outside_messages", MODE_PRIVATE)
         val known = seen.getString("ids", "").orEmpty().split(',').filter { it.isNotBlank() }
         if ("img-$id" in known) return
-        seen.edit().putString("ids", (known + "img-$id").takeLast(60).joinToString(",")).apply()
-        if (!fresh && android.os.SystemClock.elapsedRealtime() - connectedAt < 4000) return // backlog, not news
+        val backlog = !fresh && android.os.SystemClock.elapsedRealtime() - connectedAt < 4000
         // The same picture often comes twice: as its own event and inside the message's text.
-        val names = paths.map { mediaName(it) }
+        val names = paths.map { mediaName(it.removePrefix("sandbox:").trimStart('/').removePrefix("fs/raw/").substringBefore('?')) }
         if (names.all { it in picturesShown || history.takeLast(4).any { turn -> turn.replies.values.any { reply -> it in reply } } }) return
         picturesShown.addAll(names); if (picturesShown.size > 200) picturesShown.clear()
         val link = connection ?: return
         scope.launch {
             val files = fetchPictures(link, paths)
-            if (files.isEmpty()) { screen.flashPill("Muse sent pictures, but they could not be loaded"); return@launch }
+            if (files.isEmpty()) {
+                // Not seen yet: the same event after a reconnect may succeed.
+                picturesShown.removeAll(names.toSet())
+                if (!backlog) screen.flashPill("Muse sent pictures, but they could not be loaded")
+                return@launch
+            }
+            seen.edit().putString("ids", (known + "img-$id").takeLast(60).joinToString(",")).apply()
             val dark = asleepLink
-            wakeScreen(); stayAwake()
+            if (!backlog) { wakeScreen(); stayAwake() }
             keepPictures("images-$id", files)
-            screen.postDelayed({ screen.showPictures(files, 20_000) }, if (dark) 1500L else 0L)
+            if (!backlog) screen.postDelayed({ screen.showPictures(files, 20_000) }, if (dark) 1500L else 0L)
         }
     }
     /** display.show_image: Muse asks this gadget to show one picture. */

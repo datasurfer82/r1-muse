@@ -22,6 +22,24 @@ class ReplyTrackerTest {
         assertEquals(listOf("15."), replies)
     }
 
+    @Test fun presentationPicturesAcceptStringsAndUrls() {
+        var paths = emptyList<String>()
+        val tracker = ReplyTracker({}, { _, _, _ -> }).also { it.onImages = { _, p -> paths = p } }
+        tracker.event("""{"type":"event","seq":1,"event":"delta.presentation","payload":{"id":"p1","kind":"image_options","data":{"images":["sandbox:/workspace/a.jpg",{"url":"https://x/b.webp"},{"image":{"path":"workspace/c.png"}}]}}}""")
+        assertEquals(listOf("sandbox:/workspace/a.jpg", "https://x/b.webp", "workspace/c.png"), paths)
+    }
+
+    @Test fun presentationPicturesAndTextAreNotDropped() {
+        var paths = emptyList<String>(); var card = ""
+        val tracker = ReplyTracker({}, { _, _, _ -> }).also {
+            it.onImages = { _, p -> paths = p }
+            it.onExtra = { kind, data -> if (kind == "card") card = data.optString("text") }
+        }
+        tracker.event("""{"type":"event","seq":1,"event":"delta.presentation","payload":{"id":"p2","kind":"shopping_results_v2","fallback_text":"Shoes","data":{"products":[{"media":{"src":"https://x/shoe.jpg?w=400"}}]}}}""")
+        assertEquals(listOf("https://x/shoe.jpg?w=400"), paths)
+        assertEquals("Shoes", card)
+    }
+
     @Test fun liveTranscriptionSkipsPlaceholdersReplaysAndCanceledOrPreviousTurns() {
         val transcripts = mutableListOf<String>()
         val tracker = ReplyTracker({ transcripts.add(it) }) { _, _, _ -> }
