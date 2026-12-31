@@ -2140,12 +2140,43 @@ class MainActivity : MuseActivity() {
     private val connectionDiagnostics=mutableListOf<String>()
     // Local addition: a realtime voice call with Muse (the SDK's experimental "live voice calls").
     private var callLink: dev.cameronpak.muser1.transport.VoiceLink? = null
+    private var callAudio: CallAudio? = null
+    @Volatile private var callMuted = false
     private var callJob: Job? = null
     private val inCall get() = callJob?.isActive == true
     private var callEndedAt = 0L
     /** A call is under way or ended moments ago: its last words may still be arriving as messages. */
     private val callVoice get() = inCall || (callEndedAt != 0L && android.os.SystemClock.elapsedRealtime() - callEndedAt < 15_000) ||
         (gadgetTurnAt != 0L && android.os.SystemClock.elapsedRealtime() - gadgetTurnAt < 45_000)   // the phone link speaks its own reply
+    /** The call chip: optional timer, mute, hang up. Muted is white, so the state reads at a glance. */
+    private fun callChip(timer: android.widget.TextView? = null, onHang: () -> Unit): android.widget.LinearLayout {
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        fun circle(color: Int) = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) }
+        val mute = android.widget.ImageView(this).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(10), dp(10), dp(10), dp(10)) }
+        fun look() {
+            mute.setImageResource(if (callMuted) R.drawable.ic_mic_off else R.drawable.ic_mic)
+            mute.imageTintList = android.content.res.ColorStateList.valueOf(if (callMuted) android.graphics.Color.rgb(24, 24, 28) else android.graphics.Color.WHITE)
+            mute.background = circle(if (callMuted) android.graphics.Color.WHITE else android.graphics.Color.rgb(62, 62, 68))
+            mute.contentDescription = tr(if (callMuted) "Unmute" else "Mute")
+        }
+        look()
+        mute.setOnClickListener {
+            callMuted = !callMuted; callAudio?.muted = callMuted; look()
+            android.util.Log.i("MuseR1", "call muted=$callMuted")
+            screen.flashPill(tr(if (callMuted) "Muted" else "Unmuted"), 2000)
+        }
+        val hangUp = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_call_end); scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = circle(android.graphics.Color.rgb(214, 48, 49)); contentDescription = tr("End the call"); setOnClickListener { onHang() }
+        }
+        return android.widget.LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(if (timer == null) dp(6) else dp(18), dp(6), dp(6), dp(6))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(android.graphics.Color.argb(235, 24, 24, 28)) }
+            timer?.let { addView(it, android.widget.LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(12) }) }
+            addView(mute, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(8) })
+            addView(hangUp, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+    }
     private fun startCall() {
         val link = connection
         when {
@@ -2156,12 +2187,18 @@ class MainActivity : MuseActivity() {
         }
         speech.stop(); stayAwake()
         callRecord.begin()
+        fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+        lateinit var controls: android.widget.FrameLayout
+        controls = android.widget.FrameLayout(this).apply {
+            addView(callChip { endCall(); screen.hideOverlay(controls); screen.flashPill("Call ended", 3000) }, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) })
+        }
+        screen.showOverlay(controls)
         screen.flashPill("Calling Muse…", 30_000)
         callJob = scope.launch {
             val reason = withContext(Dispatchers.IO) {
                 val voice = link!!.voiceLink() ?: return@withContext "no_connection"
                 callLink = voice
-                val audio = CallAudio()
+                val audio = CallAudio().apply { muted = callMuted }; callAudio = audio
                 try {
                     if (!audio.ready) return@withContext "audio_unavailable"
                     audio.start()
@@ -2178,8 +2215,9 @@ class MainActivity : MuseActivity() {
                             stayAwake()
                         } },
                         onWords = { })
-                } finally { screen.voiceLevels = null; audio.close(); voice.close(); callLink = null }
+                } finally { screen.voiceLevels = null; audio.close(); voice.close(); callLink = null; callAudio = null }
             }
+            screen.hideOverlay(controls); callMuted = false
             callEndedAt = android.os.SystemClock.elapsedRealtime()
             updateStatus("READY")
             android.util.Log.i("MuseR1", "voice call ended: $reason")
@@ -2205,7 +2243,7 @@ class MainActivity : MuseActivity() {
             recording || sending -> { screen.flashPill("Busy. Try again in a moment"); return }
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> { screen.flashPill("The microphone is not allowed"); return }
         }
-        speech.stop(); stayAwake()
+        speech.stop(); stayAwake(); callMuted = false
         callRecord.begin()
         // The call's own screen: the picture, a line that says what is happening until the picture arrives, and
         // one plain button to hang up. A tap elsewhere does nothing, so a stray touch cannot end the call.
@@ -2213,12 +2251,6 @@ class MainActivity : MuseActivity() {
         val view = android.view.TextureView(this)
         val note = android.widget.TextView(this).apply {
             text = tr("Calling Muse…"); setTextColor(android.graphics.Color.WHITE); textSize = 18f; gravity = android.view.Gravity.CENTER
-        }
-        // The red round button that ends the call, with the handset-down mark phones use.
-        val hangUp = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_call_end); scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(9), dp(9), dp(9), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(android.graphics.Color.rgb(214, 48, 49)) }
-            contentDescription = tr("End the call")
         }
         // Muse's picture over the whole screen, the avatar whole in it. It comes on white; until the first picture
         // arrives the screen is black with the line of text.
@@ -2235,21 +2267,13 @@ class MainActivity : MuseActivity() {
             if (!callScreen.isAttachedToWindow) return
             timer.text = CallLayout.timer(android.os.SystemClock.elapsedRealtime() - pictureAt); timer.postDelayed(this, 500)
         } }
-        hangUp.setOnClickListener {
-            // The screen goes at once; the call's own goodbye to Muse finishes behind it.
-            android.util.Log.i("MuseR1", "video call: end button"); endCall(); screen.hideOverlay(callScreen); screen.flashPill("Call ended", 3000)
-        }
         callScreen = android.widget.FrameLayout(this).apply {
             setBackgroundColor(android.graphics.Color.BLACK); isClickable = true
             addView(view, android.widget.FrameLayout.LayoutParams(picture.width, picture.height).apply { leftMargin = picture.left; topMargin = picture.top })
             addView(note, android.widget.FrameLayout.LayoutParams(-1, -2, android.view.Gravity.CENTER))
-            // One chip floating at the bottom centre: how long the call has lasted, and the button that ends it.
-            addView(android.widget.LinearLayout(context).apply {
-                gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(18), dp(6), dp(6), dp(6))
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(android.graphics.Color.argb(235, 24, 24, 28)) }
-                addView(timer, android.widget.LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(14) })
-                addView(hangUp, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)))
-            }, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) })
+            // One chip at the bottom centre: how long the call has lasted, mute, and hang up.
+            // On hang up the screen goes at once; the call's own goodbye to Muse finishes behind it.
+            addView(callChip(timer) { android.util.Log.i("MuseR1", "video call: end button"); endCall(); screen.hideOverlay(callScreen); screen.flashPill("Call ended", 3000) }, android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(12) })
         }
         view.surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {
@@ -2263,6 +2287,7 @@ class MainActivity : MuseActivity() {
                     // No route for the picture (a network that blocks UDP): the same conversation without it, which
                     // travels on the connection Muse already has.
                     if (reason == "no_route") { callJob = null; screen.flashPill("No picture on this network. Voice only", 5000); startCall(); return@launch }
+                    callMuted = false
                     if (reason != "hung_up") screen.flashPill(when (reason) { "ended", "quiet" -> "Call ended"; "time_limit" -> "Call ended: five minute limit"; else -> "Call failed" }, 4000)
                     screen.refreshSettings()
                 }
@@ -2279,8 +2304,8 @@ class MainActivity : MuseActivity() {
     private suspend fun runVideoCall(link: MuseConnection, surface: android.view.Surface): String {
         val voice = link.voiceLink() ?: return "no_connection"
         callLink = voice
-        val audio = CallAudio(48000)
-        if (!audio.ready) { audio.close(); voice.close(); callLink = null; return "audio_unavailable" }
+        val audio = CallAudio(48000).apply { muted = callMuted }; callAudio = audio
+        if (!audio.ready) { audio.close(); voice.close(); callLink = null; callAudio = null; return "audio_unavailable" }
         val sink = VideoSink(surface); val decoder = OpusDecoder(); val encoder = OpusEncoder()
         val begun = System.currentTimeMillis()
         // Shared between the media thread and the microphone thread.
@@ -2299,7 +2324,7 @@ class MainActivity : MuseActivity() {
                             val now = System.currentTimeMillis()
                             // Half duplex: while Muse's voice plays, and for half a second after, Muse hears silence.
                             val gated = now < audibleUntil.get() + 500
-                            if (!gated && audio.micLevel > .12f) active.set(now)
+                            if (audio.muted || !gated && audio.micLevel > .12f) active.set(now)
                             encoder.encode(if (gated) silence else frame) { packet -> media.sendAudio(packet, OpusEncoder.samples(packet)) }
                         }
                     }, "muse-call-microphone").also { it.start() }
@@ -2323,7 +2348,7 @@ class MainActivity : MuseActivity() {
             running.set(false)
             android.util.Log.i("MuseR1", "video call: shown=${sink.shown} size=${sink.width}x${sink.height}")
             audio.close(); runCatching { microphone?.join(500) }
-            encoder.close(); decoder.close(); sink.close(); voice.close(); callLink = null
+            encoder.close(); decoder.close(); sink.close(); voice.close(); callLink = null; callAudio = null
         }
     }
 

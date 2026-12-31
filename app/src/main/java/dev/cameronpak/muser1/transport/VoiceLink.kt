@@ -193,6 +193,8 @@ internal class VoiceLink(private val client: OkHttpClient, private val vmId: Str
     }
     /** The microphone and speaker of a call, supplied by the app. PCM16LE mono 24 kHz throughout. */
     interface Audio {
+        /** True while the owner has muted the microphone; a muted call is not a quiet call. */
+        val muted: Boolean get() = false
         /** Blocks for one 40 ms frame (1920 bytes) from the microphone; null when the microphone has failed. */
         fun read(): ByteArray?
         /** Queues reply audio for the speaker; never blocks. */
@@ -238,6 +240,7 @@ internal class VoiceLink(private val client: OkHttpClient, private val vmId: Str
                 val frame = audio.read() ?: run { reason = "microphone_failed"; break@loop }
                 val now = System.currentTimeMillis()
                 val gated = held || now < audibleUntil + 300
+                if (audio.muted) active = now
                 if (!gated && loud(frame, 500)) { active = now; spokeAt = now }
                 val next = when { now < audibleUntil -> "speaking"; now - spokeAt < 700 -> "listening"; else -> "quiet" }
                 if (next != state) { state = next; onState(next) }
