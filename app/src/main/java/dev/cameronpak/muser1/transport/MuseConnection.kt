@@ -269,7 +269,8 @@ class MuseConnection(
         fun header(name: String) = headers.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
     }
     private class Stream(val path: String, val complete: CompletableDeferred<Unit>?, val limit: Int,
-                         val result: CompletableDeferred<GadgetResponse>? = null) {
+                         val result: CompletableDeferred<GadgetResponse>? = null,
+                         val onChunk: ((ByteArray) -> Unit)? = null) {
         var headers: List<Header> = emptyList()
         var status = 0
         val body = ByteArrayOutputStream()
@@ -324,7 +325,9 @@ class MuseConnection(
             .put("filename", "voice_note.wav").put("data_base64", Base64.getEncoder().encodeToString(wav))
         // Mark the current end of history before upload, as the ESP32 client does.
         // If history is unavailable, still send the voice note and receive/speak the answer.
-        val before = try {
+        // The subscription already reports stored seqs after the first turn, so only the first
+        // voice note on a connection pays for the history round trip before it can be sent.
+        val before = synchronized(lock) { maxOf(transcriptAfterSeq, replies.storedSeq) }.takeIf { it > 0 } ?: try {
             val history = readHistory(null)
             check(history.optBoolean("ok"))
             val rows = history.getJSONObject("result").getJSONArray("chat_events")
@@ -684,6 +687,20 @@ class MuseConnection(
      * Local addition: MP3 of a reply in Muse's own voice, as the SDK's stream_tts does
      * (GET /api/voice/tts-stream, with the older path as a fallback). Null when Muse has none.
      */
+    /** [voiceMp3], handing each chunk over as it arrives; false if none did. */
+    internal suspend fun voiceMp3Stream(messageId: String, onChunk: (ByteArray) -> Unit): Boolean {
+        val id = java.net.URLEncoder.encode(messageId, "UTF-8").replace("+", "%20")
+        var sent = 0
+        for (prefix in listOf("/api/voice/tts-stream", "/voice/tts-stream")) {
+            val reply = get("$prefix?message_id=$id", listOf(Header("accept", "audio/mpeg"), Header("x-app-id", "hatch-web"),
+                Header("x-request-id", "muse-r1-${java.util.UUID.randomUUID()}")), 8 * 1024 * 1024, 60_000, 0) { sent += it.size; onChunk(it) }
+            if (reply.status == 404 && prefix == "/api/voice/tts-stream") continue
+            note("voice stream: $prefix HTTP ${reply.status}, $sent bytes, ${reply.header("content-type")}")
+            return reply.status in 200..299 && sent > 0
+        }
+        return false
+    }
+
     internal suspend fun voiceMp3(messageId: String): ByteArray? {
         val id = java.net.URLEncoder.encode(messageId, "UTF-8").replace("+", "%20")
         for (prefix in listOf("/api/voice/tts-stream", "/voice/tts-stream")) {
@@ -696,14 +713,14 @@ class MuseConnection(
         return null
     }
 
-    private suspend fun get(path: String, headers: List<Header>, limit: Int, timeoutMs: Long, service: Int): GadgetResponse {
+    private suspend fun get(path: String, headers: List<Header>, limit: Int, timeoutMs: Long, service: Int, onChunk: ((ByteArray) -> Unit)? = null): GadgetResponse {
         val result = CompletableDeferred<GadgetResponse>()
         var id = 0L
         try {
             synchronized(lock) {
                 check(!closed && (noise != null || tunnel != null)) { "Not connected" }
                 id = ids.getAndIncrement()
-                streams[id] = Stream(path, null, limit, result)
+                streams[id] = Stream(path, null, limit, result, onChunk)
                 sendFrame(ServiceFrame(id, ApplicationRequest("GET", path, headers, byteArrayOf(), true)), service)
             }
             return withTimeout(timeoutMs) { result.await() }
@@ -744,6 +761,7 @@ class MuseConnection(
     private fun append(stream: Stream, bytes: ByteArray) {
         if (stream.body.size() + bytes.size > stream.limit) throw ProtocolException("response too large")
         stream.body.write(bytes)
+        if (bytes.isNotEmpty() && stream.status in 200..299) stream.onChunk?.invoke(bytes)
     }
     private fun consumeLines(stream: Stream) {
         val all = stream.body.toByteArray()
