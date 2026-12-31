@@ -378,6 +378,8 @@ class MainActivity : MuseActivity() {
     private val history = mutableListOf<ConversationTurn>()
     private var activeTurn: ConversationTurn? = null
     private var historyLoaded = false
+    private var chatSession = ""
+        set(v) { field = v; getSharedPreferences("chats", MODE_PRIVATE).edit().putString("current", v).apply() }
     private var historyLoad: Job? = null
     private val hasConversation get() = history.isNotEmpty()
     private val historyStore get() = (application as MuseApp).displayHistory
@@ -434,6 +436,8 @@ class MainActivity : MuseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        chatSession = getSharedPreferences("chats", MODE_PRIVATE).getString("current", "") ?: ""
+        historyStore.use(chatSession)
         if (BuildConfig.DEMO) UiText.set(this, DisplayLanguage.entries.firstOrNull { it.name == intent.getStringExtra("demo_language") } ?: DisplayLanguage.EN)
         volumeControlStream = AudioManager.STREAM_MUSIC
         screen = MuseScreen(this, ::beginRecording, ::finishRecording, ::showControls, ::confirmClearHistory)
@@ -589,6 +593,7 @@ class MainActivity : MuseActivity() {
             screen.onVoiceNote = { wav -> sendVoiceNote(wav) }
             screen.onOpenLink = { url -> openLink(url) }
             screen.onSpaces = { showSpaces() }
+            screen.onChats = { showChats() }
             SpaceFiles.link = { connection }
             // Settings with a few named values open a list of them all instead of stepping to the next on each tap.
             screen.settingsChoices = { title ->
@@ -1539,6 +1544,46 @@ class MainActivity : MuseActivity() {
         SpaceFiles.forget(this, slug)
     }
     /** The Spaces list, opened from the tray. It also looks through the recent chat for Spaces built elsewhere. */
+    /** Chats: main plus side chats imported by scripts/import-hanabi-chats.py. The gadget route has no list. */
+    private fun knownChats(): List<Pair<String, String>> {
+        runCatching {
+            val file = java.io.File(noBackupFilesDir, "chats-import.json")
+            if (file.exists()) {
+                val doc = org.json.JSONObject(file.readText()); val rows = doc.optJSONArray("chats") ?: org.json.JSONArray()
+                val prefs = getSharedPreferences("chats", MODE_PRIVATE)
+                val merged = LinkedHashMap<String, String>()
+                org.json.JSONArray(prefs.getString("list", "[]")).let { for (i in 0 until it.length()) it.getJSONObject(i).let { row -> merged[row.getString("session")] = row.getString("title") } }
+                for (i in 0 until rows.length()) rows.getJSONObject(i).let { if (dev.cameronpak.muser1.transport.SideChats.id.matches(it.getString("session"))) { merged[it.getString("session")] = it.getString("title"); historyStore.forget(it.getString("session")) } }
+                prefs.edit().putString("list", org.json.JSONArray().apply { merged.forEach { (s, t) -> put(org.json.JSONObject().put("session", s).put("title", t)) } }.toString()).apply()
+                doc.optJSONObject("spaces")?.let { sp -> rememberSpaces(sp.keys().asSequence().map { it to sp.optString(it) }.toList(), front = false) }
+                file.delete()
+            }
+        }
+        return runCatching {
+            val rows = org.json.JSONArray(getSharedPreferences("chats", MODE_PRIVATE).getString("list", "[]"))
+            listOf("" to "Main chat") + (0 until rows.length()).map { rows.getJSONObject(it).let { row -> row.getString("session") to row.getString("title") } }
+        }.getOrDefault(listOf("" to "Main chat"))
+    }
+    private fun showChats() {
+        val chats = knownChats()
+        if (chats.size == 1) { screen.openAnswer(); return }
+        screen.showOverlay(SettingsPanel(this, AvatarSync.accentBright(this), {
+            chats.map { (session, title) -> SettingsRow("Chats", title, { if (session == chatSession) "Open" else "" }) {
+                screen.hideOverlay()
+                if (session == chatSession) screen.openAnswer() else switchChat(session, title)
+            } }
+        }, { screen.hideOverlay() }, "Chats"))
+    }
+    private fun switchChat(session: String, title: String) {
+        if (sending || recording || inCall) { screen.flashPill("Busy. Try again in a moment"); return }
+        historyStore.save(history)
+        disconnect(); speech.stop(); sendJob?.cancel(); turn++; activeTurn = null
+        chatSession = session; historyStore.use(session)
+        history.clear(); historyLoaded = false; screen.message.text = ""
+        screen.flashPill(title, 3000)
+        scope.launch { loadHistory(); historyLoad?.join(); screen.openAnswer() }
+        connect()
+    }
     private fun showSpaces() {
         var removing = "" // the row held down: its next tap removes it
         val panel = SettingsPanel(this, AvatarSync.accentBright(this), {
@@ -2419,7 +2464,8 @@ class MainActivity : MuseActivity() {
                 }
             }, if (dark) 1500L else 0L) },
             tunnel = if (overTunnel) ({ message -> tunnelSession?.tunnelSend(message) == true }) else null,
-            tunnelMax = { tunnelSession?.tunnelMax ?: 0 })
+            tunnelMax = { tunnelSession?.tunnelMax ?: 0 },
+            chatSession = chatSession)
         connection = current
         current.voiceReplies = museVoice
         scope.launch {
@@ -2429,6 +2475,12 @@ class MainActivity : MuseActivity() {
                 connected = true;connectedAt=android.os.SystemClock.elapsedRealtime();museAsleep=false;reconnectAttempt=0;reconnectJob?.cancel();reconnectJob=null
                 updateStatus("READY")
                 if (hasConversation) renderConversation() else { screen.clearNotice(); screen.showIdle() }
+                if (chatSession.isNotBlank()) scope.launch {
+                    val fresh = runCatching { current.chatTurns() }.onFailure { android.util.Log.i("MuseR1", "side chat history failed " + it.javaClass.simpleName) }.getOrDefault(emptyList())
+                    if (fresh.isNotEmpty() && connection === current && historyLoaded && !sending && activeTurn == null) {
+                        history.clear(); history.addAll(fresh); historyStore.save(history); renderConversation(); screen.jumpToLatest()
+                    }
+                }
                 sendPendingPhoto()
                 noteRetry?.cancel(); noteRetry = scope.launch { delay(2500); sendWaitingNotes() }
                 // Local addition: pull the paired Muse's own avatar and show it.

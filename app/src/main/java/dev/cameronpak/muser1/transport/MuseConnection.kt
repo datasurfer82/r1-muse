@@ -68,6 +68,8 @@ class MuseConnection(
     private val tunnel: ((ByteArray) -> Boolean)? = null,
     /** The largest message the phone takes through the tunnel. */
     private val tunnelMax: () -> Int = { 0 },
+    /** Side chat this connection follows and sends to; blank is the main chat. */
+    private val chatSession: String = "",
 ) {
     val viaTunnel get() = tunnel != null
     // Over the tunnel the control stream is the Muse daemon's, as for the SDK's Bluetooth gadgets.
@@ -260,6 +262,7 @@ class MuseConnection(
     private var handshake: NoiseHandshake? = null
     private var noise: NoiseCipherPair? = null
     private var subscription = 0L
+    private fun subBody() = (if (chatSession.isBlank()) JSONObject() else JSONObject().put("session_id", chatSession)).toString().toByteArray()
     private var closed = false
     private val replies = ReplyTracker(onUserTranscript, onReply).also { it.onOutside = onOutside; it.onCallUser = onCallUser; it.onCall = onCall;it.onOptions = onOptions; it.onActivity = onActivity; it.onImages = onImages; it.onExtra = onExtra; it.log = { line -> note(line) } }
     private var transcriptAfterSeq = 0L
@@ -283,7 +286,7 @@ class MuseConnection(
                 synchronized(lock) {
                     check(!closed)
                     subscription = start("POST", "/chat/subscribe", listOf(Header("content-type", "application/json"),
-                        Header("accept", "application/x-ndjson")), ready, "{}".toByteArray())
+                        Header("accept", "application/x-ndjson")), ready, subBody())
                     try { openControl() } catch (_: Exception) { closeControl("gadget_register_failed") }
                 }
                 withTimeout(30_000) { ready.await() }
@@ -393,6 +396,13 @@ class MuseConnection(
         return found.toList()
     }
 
+    internal suspend fun chatTurns(limit: Int = 200): List<dev.cameronpak.muser1.ConversationTurn> {
+        val rows = readHistory(null, limit).optJSONObject("result")?.optJSONArray("chat_events") ?: return emptyList()
+        val turns = SideChats.turns(rows, chatSession)
+        note("side chat rows=" + rows.length() + " turns=" + turns.size)
+        return turns
+    }
+
     /** Local test aid: show the cards of recent stored messages again. */
     suspend fun replayCards(limit: Int) {
         val rows = readHistory(null, limit).optJSONObject("result")?.optJSONArray("chat_events") ?: return
@@ -416,7 +426,7 @@ class MuseConnection(
         val stream: Stream
         synchronized(lock) {
             // Follow the SDK's bounded history cursor, rather than fetching unrelated conversation history.
-            val path = "/chat/history?limit=$limit" + (after?.let { "&after_seq=$it" } ?: "")
+            val path = "/chat/history?limit=$limit" + (after?.let { "&after_seq=$it" } ?: "") + (if (chatSession.isNotBlank()) "&session_id=" + java.net.URLEncoder.encode(chatSession, "UTF-8") else "")
             id = start("GET", path, emptyList(), completed)
             stream = streams.getValue(id)
         }
@@ -447,10 +457,11 @@ class MuseConnection(
 
     private suspend fun sendChat(body: ByteArray, afterSeq: Long? = null): String? {
         // Local addition: once registered, attribute the turn to this gadget, as the SDK's client does.
-        @Suppress("NAME_SHADOWING") val body = if (!registered && !voiceReplies) body else
+        @Suppress("NAME_SHADOWING") val body = if (!registered && !voiceReplies && chatSession.isBlank()) body else
             try {
                 val json = JSONObject(body.toString(Charsets.UTF_8))
                 if (registered) json.put("device_id", refreshDeviceId)
+                if (chatSession.isNotBlank()) json.put("session_id", chatSession)
                 if (voiceReplies) json.put("output_modality", "voice")
                 json.toString().toByteArray(Charsets.UTF_8)
             } catch (_: Exception) { body }
@@ -567,7 +578,7 @@ class MuseConnection(
                         noise = pair; handshake = null; h.destroy()
                         check(webSocket.send(ByteString.of(*message3)))
                         subscription = start("POST", "/chat/subscribe", listOf(Header("content-type", "application/json"),
-                            Header("accept", "application/x-ndjson")), ready, "{}".toByteArray())
+                            Header("accept", "application/x-ndjson")), ready, subBody())
                         try { openControl() } catch (_: Exception) { closeControl("gadget_register_failed") }
                     } else {
                         val plain = noise!!.decrypt(bytes.toByteArray()) ?: return

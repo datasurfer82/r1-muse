@@ -39,27 +39,28 @@ internal fun decodeHistory(text: String): List<ConversationTurn> {
     }
 }
 
-/** Local text only. The app-lifetime writer survives activity recreation and orders clear after updates. */
+/** Local text only, one file per chat (the main chat keeps its old file). App-lifetime writer orders clear after updates. */
 internal class DisplayHistory(context: Context) {
-    private val file = AtomicFile(File(context.noBackupFilesDir, "display-history.json"))
-    private val writes = Channel<String>(Channel.CONFLATED)
+    private val dir = context.noBackupFilesDir
+    private val writes = Channel<Triple<String, File, String>>(Channel.UNLIMITED)
     private val lock = Any()
-    private var latest: String? = null
+    private val latest = mutableMapOf<String, String>()
+    @Volatile private var chat = ""
+
+    fun use(session: String) { chat = session }
+    private fun file(session: String) = if (session.isBlank()) File(dir, "display-history.json")
+        else File(File(dir, "chats").apply { mkdirs() }, session.filter { it.isLetterOrDigit() || it in "._-" } + ".json")
 
     init {
         val app = context.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            for (text in writes) {
+            for ((_, target, text) in writes) {
+                val file = AtomicFile(target)
                 try {
                     val output = file.startWrite()
-                    try {
-                        output.write(text.toByteArray(Charsets.UTF_8))
-                        file.finishWrite(output)
-                    } catch (error: Exception) { file.failWrite(output); throw error }
+                    try { output.write(text.toByteArray(Charsets.UTF_8)); file.finishWrite(output) } catch (error: Exception) { file.failWrite(output); throw error }
                 } catch (_: Exception) {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(app, UiText.translate(app, "Couldn't save display history."), Toast.LENGTH_LONG).show()
-                    }
+                    withContext(Dispatchers.Main) { Toast.makeText(app, UiText.translate(app, "Couldn't save display history."), Toast.LENGTH_LONG).show() }
                 }
             }
         }
@@ -67,16 +68,19 @@ internal class DisplayHistory(context: Context) {
 
     suspend fun load(): List<ConversationTurn> = withContext(Dispatchers.IO) {
         synchronized(lock) {
-            val text = latest ?: if (file.baseFile.exists()) file.readFully().toString(Charsets.UTF_8) else "[]"
-            decodeHistory(text).also { latest = text }
+            val session = chat; val file = file(session)
+            val text = latest[session] ?: if (file.exists()) AtomicFile(file).readFully().toString(Charsets.UTF_8) else "[]"
+            decodeHistory(text).also { latest[session] = text }
         }
     }
 
     fun save(turns: List<ConversationTurn>) {
         synchronized(lock) {
-            val text = encodeHistory(turns)
-            latest = text
-            check(writes.trySend(text).isSuccess)
+            val session = chat; val text = encodeHistory(turns); latest[session] = text
+            check(writes.trySend(Triple(session, file(session), text)).isSuccess)
         }
     }
+
+    /** A chat file placed by the importer while the app was running must be read from disk. */
+    fun forget(session: String) { synchronized(lock) { latest.remove(session) } }
 }
