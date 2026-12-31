@@ -1022,20 +1022,34 @@ internal class MuseScreen(
     // they arrive they also cover the screen for a while (tap to put them away).
     // Sized for a long conversation: with fewer entries than picture groups, every redraw decoded them all again.
     private val gridCache = object : android.util.LruCache<String, android.graphics.Bitmap>(48) {}
-    private fun decodePicture(file: java.io.File, target: Int): android.graphics.Bitmap? = runCatching {
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-        var sample = 1; while (bounds.outWidth / (sample * 2) >= target) sample *= 2
-        android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-    }.getOrNull()
+    private fun decodePicture(file: java.io.File, target: Int): android.graphics.Bitmap? {
+        val decoded = runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth <= 0) return@runCatching null
+            var sample = 1; while (bounds.outWidth / (sample * 2) >= target) sample *= 2
+            android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }.getOrNull() ?: runCatching {
+            // BitmapFactory misses some formats Muse sends (HEIF, animated WebP first frames on some ROMs).
+            val source = android.graphics.ImageDecoder.createSource(file)
+            android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val w = info.size.width
+                if (w > target) decoder.setTargetSize(target, (info.size.height.toLong() * target / w).toInt().coerceAtLeast(1))
+            }
+        }.getOrNull()
+        if (decoded == null) android.util.Log.w("MuseR1", "picture decode failed: ${file.name} ${file.length()} bytes")
+        return decoded
+    }
     /** One picture whole, or several as numbered tiles two across, so the owner can say "option 2". */
     private fun pictureGrid(files: List<java.io.File>, width: Int): android.graphics.Bitmap? {
         val key = width.toString() + files.joinToString { it.name }
         gridCache.get(key)?.let { return it }
         val columns = if (files.size == 1) 1 else 2; val gap = dp(6)
         val tile = (width - gap * (columns - 1)) / columns
+        if (width <= 0) return null
         val pictures = files.map { decodePicture(it, tile) }
-        if (pictures.all { it == null } || width <= 0) return null
+        if (pictures.all { it == null }) return null
         val heights = pictures.map { p -> if (p == null) tile else if (columns == 1) (tile.toFloat() * p.height / p.width).toInt().coerceAtMost(tile * 2) else tile }
         val rows = (files.size + columns - 1) / columns
         val rowHeight = if (columns == 1) heights[0] else tile
@@ -1070,9 +1084,11 @@ internal class MuseScreen(
     private val hidePicturesLater = Runnable { hidePictures() }
     fun hidePictures() { removeCallbacks(hidePicturesLater); if (pictureView.parent != null) pictureView.visibility = View.GONE }
     fun showPictures(files: List<java.io.File>, durationMs: Long) {
-        val grid = pictureGrid(files, width - dp(20)) ?: return
-        if (pictureView.parent == null) { addView(pictureView, indexOfChild(volume)); pictureView.layout(0, 0, width, height) }
-        pictureView.setImageBitmap(grid); pictureView.visibility = View.VISIBLE; pictureView.bringToFront()
+        if (width <= 0) { post { showPictures(files, durationMs) }; return }
+        val grid = pictureGrid(files, width - dp(20))
+        if (grid == null) { flashPill("Pictures could not be shown", 4000); return }
+        if (pictureView.parent == null) addView(pictureView, indexOfChild(volume))
+        pictureView.setImageBitmap(grid); pictureView.visibility = View.VISIBLE; pictureView.bringToFront(); requestLayout(); invalidate()
         removeCallbacks(hidePicturesLater); postDelayed(hidePicturesLater, durationMs)
     }
     private val mediaDir get() = java.io.File(context.filesDir, "media")
@@ -1469,9 +1485,9 @@ internal class MuseScreen(
                     Regex("""\s*\[\[[a-z0-9_]+:[^\]]*]]|\s*!\[[^\]]*]\(sandbox:[^)]*\)""").findAll(b.toString()).toList().asReversed().forEach { m -> b.delete(m.range.first, m.range.last + 1) } } else body
                 // Pictures first: each set becomes one drawn grid inside the bubble.
                 val pictures = pictureMarker.findAll(original.toString()).mapNotNull { m ->
-                    pictureGrid(m.groupValues[1].split('|').filter { it.isNotBlank() }.map { java.io.File(mediaDir, it) }, (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(16))) - dp(40)) }.toList() +
-                    photoMarker.findAll(original.toString()).mapNotNull { m -> polaroid(m.groupValues[1], (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(16))) - dp(40)) }.toList() +
-                    hotelMarker.findAll(original.toString()).mapNotNull { m -> hotelCard(m.groupValues[1], dark, (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(16))) - dp(40)) }.toList()
+                    pictureGrid(m.groupValues[1].split('|').filter { it.isNotBlank() }.map { java.io.File(mediaDir, it) }, (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(52))) - dp(40)) }.toList() +
+                    photoMarker.findAll(original.toString()).mapNotNull { m -> polaroid(m.groupValues[1], (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(52))) - dp(40)) }.toList() +
+                    hotelMarker.findAll(original.toString()).mapNotNull { m -> hotelCard(m.groupValues[1], dark, (message.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(52))) - dp(40)) }.toList()
                 if (body.isBlank() && pictures.isEmpty()) return
                 val start = transcript.length + (if (transcript.isNotEmpty()) 2 else 0)
                 if (transcript.isNotEmpty()) {
@@ -1795,6 +1811,7 @@ internal class MuseScreen(
         hint.measure(exact(w - dp(20)), exact(dp(36)))
         clearHistory.measure(exact(dp(48)), exact(dp(48)))
         latest.measure(exact(dp(48)), exact(dp(48)))
+        if (pictureView.parent != null) pictureView.measure(exact(w), exact(h))
         volume.measure(exact(w), exact(h))
     }
 

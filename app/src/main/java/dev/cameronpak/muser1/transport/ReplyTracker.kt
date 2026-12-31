@@ -237,9 +237,16 @@ internal class ReplyTracker(
                     .put("url", clean(site?.optString("url"))).put("shot", clean(data.optJSONObject("latest_screenshot")?.optString("url"))))
                 return
             }
-            val paths = ((0 until (list?.length() ?: 0)).mapNotNull { list?.optJSONObject(it)?.optString("path") } +
-                listOf(p.optString("image_path"), data?.optString("image_path").orEmpty(), data?.optString("path").orEmpty()))
+            fun pictureAt(value: Any?): String? = when (value) {
+                is String -> value
+                is JSONObject -> listOf("path", "image_path", "url", "image_url", "preview_card_url").firstNotNullOfOrNull { value.optString(it).takeIf(String::isNotBlank) }
+                    ?: pictureAt(value.opt("image")) ?: pictureAt(value.opt("preview_image"))
+                else -> null
+            }
+            val paths = ((0 until (list?.length() ?: 0)).mapNotNull { pictureAt(list?.opt(it)) } +
+                listOfNotNull(pictureAt(p.opt("image")), p.optString("image_path"), p.optString("image_url"), data?.let(::pictureAt)))
                 .filter { it.isNotBlank() && it != "null" }.distinct()
+            if (paths.isEmpty()) log("presentation no picture: kind=${p.optString("kind")} keys=${p.keys().asSequence().toList()} data=${data?.keys()?.asSequence()?.toList()}")
             if (id.isNotBlank() && paths.isNotEmpty() && imagesSeen.add(id)) onImages(id, paths)
             return
         }
