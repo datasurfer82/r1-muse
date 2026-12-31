@@ -18,7 +18,7 @@ scripts/install.sh
 | Grants | Microphone, camera, location, notifications, Bluetooth, exact alarms. |
 | Enables | Side-button service, now-playing access, background connection. |
 | Sets | The app as the home screen. |
-| Sets | The display density to 200, and the swipe lock screen off. |
+| Sets | The display density to 200, the swipe lock screen off, pick-up/double-tap wake off where the ROM supports it, and a 15-second screen timeout. |
 | Does not | Uninstall, clear data or reboot. |
 
 Run it again to update.
@@ -131,6 +131,7 @@ To turn the phone link off, select **Phone link** again. To move it to another p
 | Conversation | **Settings > Display > Conversation** on the R1 | The layout of the conversation page. **Charm** (default): centred bubbles, with the avatar small at the bottom centre. **Sides**: the owner's bubbles on the right, Muse's on the left, with the avatar small in the top right corner. |
 | Follow-up window | **Settings > Device > Follow-up window** on the R1 | How long after a question asked on the R1 a reply to something typed elsewhere is still spoken: **15 mins** (default) or **2 mins**. |
 | Buzz on hold | **Settings > Device > Buzz on hold** on the R1 | A short buzz when a side-button hold starts recording. Off by default. |
+| Wake on button only | **Settings > Display > Wake on button only** on the R1 | On by default: messages and movement do not light the screen. A camera capture Muse was asked for, and alarms, still do. Pick-up wake is a ROM setting `scripts/install.sh` turns off where supported. |
 | Rotation | **Settings > Display > Rotation** on the R1 | Whether the avatar tumbles over and the screen turns when the R1 is held upside down. **System** (default) follows Android's auto-rotate switch, so the rotation lock stops it. **On** always does it. **Off** never does. |
 | Avatar size | **Settings > Display > Avatar size** on the R1 | Steps from **Full height**, where the avatar fills the screen top to bottom and a wide avatar loses its sides, to **Whole avatar**, where all of it shows. |
 | Avatar shape | **Settings > Display > Avatar shape** on the R1 | Applies to avatars whose animation has a light backdrop. Sets the cutout shape (circle, squircle, rounded, square) and how much of the backdrop is cut. Avatars on a black backdrop fill the screen and are not cut. |
