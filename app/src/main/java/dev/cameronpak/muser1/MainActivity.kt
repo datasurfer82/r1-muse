@@ -174,7 +174,7 @@ class MainActivity : MuseActivity() {
     private val linkWanted get() = foreground === this || asleepLink
     // A call counts as busy: nobody taps the screen during one, so the idle dim would
     // otherwise take the screen away mid-call.
-    private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall
+    private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall || pairing != null
     private val buttonWakeOnly get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("button_wake_only", true)
     private val screenTimeoutSecs get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout_v2", 15)
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
@@ -1912,6 +1912,7 @@ class MainActivity : MuseActivity() {
     }
 
     private fun startPairing() {
+        stayAwake()
         if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
         // With the phone link on, the r1 is always open to a setup from the owner's phone: one Bluetooth server, not two.
         if (phoneLink != null) { repairPairingRequested = false
@@ -1927,7 +1928,7 @@ class MainActivity : MuseActivity() {
         pairingWindow?.cancel()
         pairing?.close()
         pairing = PairingServer(this, store.identity, store::sdkToken, { credentials ->
-            try { store.save(credentials); runOnUiThread { repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;pairWhenSeen=false;screen.clearNotice();disconnect();connect() }; true } catch (_: Exception) { false }
+            try { store.save(credentials); runOnUiThread { pairingWindow?.cancel(); repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;pairWhenSeen=false;screen.clearNotice();disconnect();connect(); val done = pairing; scope.launch { delay(3000); if (pairing === done) { pairing = null; stayAwake() } } }; true } catch (_: Exception) { false }
         }, { value -> runOnUiThread { updateStatus(value.replace('_', ' ').uppercase()) } })
         if (pairing!!.start()) {
             pairingRequested = false
