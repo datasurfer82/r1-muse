@@ -227,8 +227,7 @@ internal class ReplyTracker(
         }
         if (json.optString("event") == "delta.presentation") {
             val p = json.optJSONObject("payload") ?: return
-            // kind image_options: data.images[].path; kind image: image_path (or data.path).
-            val data = node(p.opt("data")); val list = data?.optJSONArray("images")
+            val data = node(p.opt("data"))
             val id = p.optString("id").ifBlank { p.optString("message_id") }
             if (p.optString("kind") == "browser_task" && data != null) {
                 val site = data.optJSONObject("current_site") ?: data.optJSONObject("latest_tab")
@@ -237,15 +236,29 @@ internal class ReplyTracker(
                     .put("url", clean(site?.optString("url"))).put("shot", clean(data.optJSONObject("latest_screenshot")?.optString("url"))))
                 return
             }
-            fun pictureAt(value: Any?): String? = when (value) {
-                is String -> value
-                is JSONObject -> listOf("path", "image_path", "url", "image_url", "preview_card_url").firstNotNullOfOrNull { value.optString(it).takeIf(String::isNotBlank) }
-                    ?: pictureAt(value.opt("image")) ?: pictureAt(value.opt("preview_image"))
-                else -> null
+            fun picturesIn(value: Any?, key: String = "", depth: Int = 0): List<String> {
+                if (depth > 6) return emptyList()
+                return when (value) {
+                    is String -> {
+                        val path = value.substringBefore('?').lowercase()
+                        val named = listOf("image", "photo", "picture", "thumbnail", "preview").any { it in key.lowercase() }
+                        if (value.isNotBlank() && value != "null" &&
+                            (listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".heif").any { path.endsWith(it) } || named && (value.startsWith("https://") || "/fs/raw/" in value || value.startsWith("sandbox:"))))
+                            listOf(value) else emptyList()
+                    }
+                    is org.json.JSONArray -> (0 until value.length()).flatMap { picturesIn(value.opt(it), key, depth + 1) }
+                    is JSONObject -> value.keys().asSequence().flatMap { k -> picturesIn(node(value.opt(k)) ?: value.opt(k), k, depth + 1) }.toList()
+                    else -> emptyList()
+                }
             }
-            val paths = ((0 until (list?.length() ?: 0)).mapNotNull { pictureAt(list?.opt(it)) } +
-                listOfNotNull(pictureAt(p.opt("image")), p.optString("image_path"), p.optString("image_url"), data?.let(::pictureAt)))
-                .filter { it.isNotBlank() && it != "null" }.distinct()
+            val paths = (picturesIn(data) + listOf(p.optString("image_path"), p.optString("image_url")))
+                .filter { it.isNotBlank() && it != "null" }.distinct().take(6)
+            val kind = p.optString("kind")
+            if (kind !in setOf("image", "image_options")) {
+                val text = clean(p.optString("fallback_text")).ifBlank { clean(p.optString("display_text")) }
+                if (id.isNotBlank() && text.isNotBlank() && cardsSeen.add(id)) onExtra("card", JSONObject().put("id", id).put("text", text))
+                else if (id.isNotBlank() && text.isBlank() && paths.isEmpty()) onExtra("ignored", JSONObject().put("id", id).put("kind", kind.filter { it.isLetterOrDigit() || it in "._-" }.take(60)))
+            }
             if (paths.isEmpty()) log("presentation no picture: kind=${p.optString("kind")} keys=${p.keys().asSequence().toList()} data=${data?.keys()?.asSequence()?.toList()}")
             if (id.isNotBlank() && paths.isNotEmpty() && imagesSeen.add(id)) onImages(id, paths)
             return
