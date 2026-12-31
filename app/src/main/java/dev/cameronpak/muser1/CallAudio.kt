@@ -28,6 +28,9 @@ internal class CallAudio(private val rate: Int = 24000) : VoiceLink.Audio {
         .setTransferMode(AudioTrack.MODE_STREAM).build()
     private val queue = LinkedBlockingQueue<ByteArray>()
     @Volatile private var open = true
+    /** Set from the screen. The reading thread stops/starts the recorder, and hands on silence while muted. */
+    @Volatile override var muted = false
+    private var recording = false
     /** How loud the microphone and the speaker are now, 0 to 1, for the screen. */
     @Volatile var micLevel = 0f; private set
     @Volatile var speakerLevel = 0f; private set
@@ -51,10 +54,18 @@ internal class CallAudio(private val rate: Int = 24000) : VoiceLink.Audio {
     /** False when the microphone or speaker could not be opened. */
     val ready get() = record.state == AudioRecord.STATE_INITIALIZED && track.state == AudioTrack.STATE_INITIALIZED
 
-    fun start() { record.startRecording(); track.play(); player.start() }
+    fun start() { if (!muted) { record.startRecording(); recording = true }; track.play(); player.start() }
     override fun read(): ByteArray? {
+        if (muted) {
+            if (recording) { runCatching { record.stop() }; recording = false }
+            micLevel = 0f
+            try { Thread.sleep(frameBytes * 1000L / (rate * 2)) } catch (_: InterruptedException) {}
+            return if (open) ByteArray(frameBytes) else null
+        }
+        if (!recording) { try { record.startRecording() } catch (_: Exception) { return null }; recording = true }
         val frame = ByteArray(frameBytes); var at = 0
         while (at < frame.size) { val n = record.read(frame, at, frame.size - at); if (n <= 0) return null; at += n }
+        if (muted) { micLevel = 0f; return ByteArray(frameBytes) }   // muted while this frame was being read
         micLevel = level(frame, 0, frame.size, 4000f)
         return frame
     }

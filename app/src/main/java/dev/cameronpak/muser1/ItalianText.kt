@@ -164,7 +164,7 @@ internal object ItalianText {
         // Pills, calls, notes
         "Device hot" to "Dispositivo caldo", "Busy. Try again in a moment" to "Occupato. Riprova tra poco",
         "Not connected to Muse" to "Non connesso a Muse", "Live calls need Wi-Fi" to "Le chiamate richiedono il Wi-Fi",
-        "The microphone is not allowed" to "Il microfono non è consentito", "Calling Muse…" to "Chiamo Muse…", "End the call" to "Chiudi la chiamata",
+        "The microphone is not allowed" to "Il microfono non è consentito", "Calling Muse…" to "Chiamo Muse…", "End the call" to "Chiudi la chiamata", "Mute" to "Silenzia", "Unmute" to "Riattiva microfono", "Muted" to "Microfono silenziato", "Unmuted" to "Microfono attivo",
         "On a call. Speak" to "In chiamata. Parla", "Call ended" to "Chiamata terminata", "Call failed" to "Chiamata non riuscita",
         "Call ended: five minute limit" to "Chiamata terminata: limite di cinque minuti",
         "No picture on this network. Voice only" to "Niente video su questa rete. Solo voce",
