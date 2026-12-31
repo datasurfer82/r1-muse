@@ -1391,7 +1391,7 @@ class MainActivity : MuseActivity() {
         })
     }
     private fun museClock(link: MuseConnection, requestId: String, command: String, params: org.json.JSONObject) {
-        if (command.startsWith("display.show_")) {
+        if (command in GadgetCommands.cards) {
             val kind = command.removePrefix("display.show_")
             val missing = when (kind) { "weather" -> listOf("condition", "temperature"); "score" -> listOf("away_team", "home_team", "away_score", "home_score"); else -> listOf("title", "body") }
                 .filter { !params.has(it) || params.optString(it).isBlank() }
@@ -1400,7 +1400,7 @@ class MainActivity : MuseActivity() {
             link.commandResult(requestId, true, org.json.JSONObject().put("shown", true))
             return
         }
-        if (!LocalClock.exact(this)) {
+        if (GadgetCommands.needsExactAlarm(command) && !LocalClock.exact(this)) {
             // Android asks the owner once before an app may ring at an exact time.
             leftForCamera = true
             runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:$packageName"))) }
@@ -1463,6 +1463,7 @@ class MainActivity : MuseActivity() {
                         .put("version", BuildConfig.VERSION_NAME))
                 }
                 "camera.capture" -> {
+                    photoInvokedTurn = turn
                     // The owner sees every photo Muse takes: the camera opens on screen, and never while the device is locked.
                     when {
                         getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ->
@@ -1474,8 +1475,9 @@ class MainActivity : MuseActivity() {
                         else -> {
                             val wait = kotlinx.coroutines.CompletableDeferred<ByteArray?>()
                             MuseCapture.waiting = wait
-                            wakeScreen(); stayAwake(); leftForCamera = true
-                            startActivity(Intent(this, CameraActivity::class.java).putExtra("muse_capture", true))
+                            wakeScreen(force = true); stayAwake(); leftForCamera = true
+                            startActivity(Intent(this, CameraActivity::class.java).putExtra("muse_capture", true)
+                                .putExtra("front", params.optString("facing").equals("front", ignoreCase = true)))
                             scope.launch {
                                 val jpeg = kotlinx.coroutines.withTimeoutOrNull(25_000) { wait.await() }
                                 MuseCapture.waiting = null
@@ -1756,6 +1758,7 @@ class MainActivity : MuseActivity() {
         }
         if (done) {
             sending = false; turnTimeout?.cancel(); updateStatus("REPLY RECEIVED")
+            askPhotoIfMuseDidNot()
             if (simpleMode && fullReply.length > LONG_ANSWER) screen.post { screen.openAnswer() }
             if (current.replies.getValue(id).isBlank() && continuous) { stopContinuous(); return }
             if (quietMode || replySpeechStopped || !speech.hasPlayback) {
@@ -1765,6 +1768,10 @@ class MainActivity : MuseActivity() {
         }
     }
 
+    private var photoAsk: PhotoCommand? = null
+    private var photoAskText = ""
+    private var photoAskTurn = -1L
+    private var photoInvokedTurn = -1L
     private var clockPanel:ClockPanel?=null
     private var clockDialog:android.app.Dialog?=null
     internal fun showClockPanel(command:ClockCommand?=null){
@@ -1800,6 +1807,7 @@ class MainActivity : MuseActivity() {
     private fun receiveTranscript(text: String) {
         val current = activeTurn ?: return
         current.user = text
+        PhotoCommand.parse(text)?.let { photoAsk = it; photoAskText = text; photoAskTurn = turn }
         transcriptPending = false
         transcriptFetch?.cancel()
         historyStore.save(history)
@@ -2661,6 +2669,8 @@ class MainActivity : MuseActivity() {
         localTranscript = true
         replySpeechStopped=false
         resetReplyStream()
+        turn++
+        photoAsk = PhotoCommand.parse(message); photoAskText = message; photoAskTurn = turn
         activeTurn = ConversationTurn(translationTarget = if (activeLanguageMode.interpreting) activeLanguageMode.target.label else null).also { it.user = message; history.add(it) }
         sending = true; transcriptPending = false
         historyStore.save(history); screen.jumpToLatest(); renderConversation()
@@ -2682,6 +2692,37 @@ class MainActivity : MuseActivity() {
         }
         turnTimeout?.cancel()
         turnTimeout = scope.launch { delay(180_000); if (sending) { disconnect(); updateStatus("REPLY TIMED OUT") } }
+    }
+
+    // Muse should call camera.capture itself. If a plain ask gets a finished reply without that
+    // call, take the photo here and send it as the next turn, rather than sending the owner to the app.
+    private fun askPhotoIfMuseDidNot() {
+        val ask = photoAsk ?: return
+        if (photoAskTurn != turn || photoInvokedTurn == turn) { photoAsk = null; return }
+        val askTurn = turn; val question = photoAskText
+        photoAsk = null
+        scope.launch {
+            delay(2000) // a tool call can trail a holding reply
+            if (photoInvokedTurn == askTurn || turn != askTurn || sending || recording || MuseCapture.waiting?.isActive == true) return@launch
+            if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ||
+                checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                screen.flashPill("Unlock and allow the camera, then ask again", 5000); return@launch
+            }
+            stopReplySpeech()
+            val wait = kotlinx.coroutines.CompletableDeferred<ByteArray?>()
+            MuseCapture.waiting = wait
+            wakeScreen(force = true); stayAwake(); leftForCamera = true
+            startActivity(Intent(this@MainActivity, CameraActivity::class.java).putExtra("muse_capture", true).putExtra("front", ask.front))
+            val jpeg = kotlinx.coroutines.withTimeoutOrNull(25_000) { wait.await() }
+            MuseCapture.waiting = null
+            if (jpeg == null) { screen.flashPill("No photo was taken", 5000); return@launch }
+            val plain = Regex("(?i).*\\b(take|snap|capture|shoot)\\b.*").matches(question) && question.length < 40
+            PhotoQuestion.pending = PhotoQuestion.Request(jpeg,
+                if (plain) "What is this? Tell me briefly what you see." else question.take(1000),
+                InputLanguage.of(UiText.language(this@MainActivity)))
+            delay(400)
+            sendPendingPhoto()
+        }
     }
 
     private fun sendPendingPhoto() {

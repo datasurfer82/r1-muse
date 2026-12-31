@@ -81,6 +81,7 @@ class CameraActivity : MuseActivity(), SurfaceHolder.Callback {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if (intent.getBooleanExtra("front", false)) selectedFacing = Camera.CameraInfo.CAMERA_FACING_FRONT
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val top = LinearLayout(this).apply { setPadding(dp(12), 0, dp(12), 0) }
