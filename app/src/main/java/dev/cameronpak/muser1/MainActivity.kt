@@ -175,6 +175,8 @@ class MainActivity : MuseActivity() {
     // A call counts as busy: nobody taps the screen during one, so the idle dim would
     // otherwise take the screen away mid-call.
     private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall
+    private val buttonWakeOnly get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("button_wake_only", true)
+    private val screenTimeoutSecs get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout_v2", 15)
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
     internal fun stayAwake() {
         if (!simpleMode) return
@@ -184,15 +186,15 @@ class MainActivity : MuseActivity() {
         if (::screen.isInitialized) screen.keepScreenOn = true
         dimJob?.cancel()
         dimJob = scope.launch {
-            // Screen timeout from Settings > Appearance (default 2 min; 0 = never): dim for the last part, then off.
-            val timeout = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout", 120)
-            val dimAfter = if (timeout == 0) 45_000L else (timeout * 1000L * 3 / 8).coerceIn(12_000L, 45_000L)
+            // Screen timeout from Settings > Display (default 15s; 0 = never): dim for the last part, then off.
+            val timeout = screenTimeoutSecs
+            val dimAfter = if (timeout == 0) 45_000L else (timeout * 1000L * 3 / 8).coerceIn(5_000L, 45_000L)
             delay(dimAfter)
             if (busy) { stayAwake(); return@launch }
             resting = true; setBrightness(.02f)
             if (timeout == 0) return@launch
             val charging = getSystemService(android.os.BatteryManager::class.java).isCharging
-            delay(if (charging) 10 * 60_000L else timeout * 1000L - dimAfter) // on the charger it stays dim for ten minutes first
+            delay(if (charging && !buttonWakeOnly) 10 * 60_000L else timeout * 1000L - dimAfter) // on the charger it stays dim for ten minutes first
             if (busy) stayAwake() else sleepScreen()
         }
     }
@@ -203,9 +205,10 @@ class MainActivity : MuseActivity() {
         screen.keepScreenOn = false
         SideButtonService.instance?.screenOff()
     }
-    /** Light the screen for something Muse has to say. */
+    /** Light the screen for something Muse has to say, unless only a button press may. */
     @Suppress("DEPRECATION")
-    private fun wakeScreen() {
+    private fun wakeScreen(force: Boolean = false) {
+        if (buttonWakeOnly && !force) return
         val power = getSystemService(android.os.PowerManager::class.java)
         if (power.isInteractive) return
         power.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "muser1:news").acquire(4000)
@@ -229,8 +232,8 @@ class MainActivity : MuseActivity() {
     /** How long after a turn here a reply typed elsewhere still counts as a follow-up and is spoken (Settings > Device). */
     private fun followUpWindowMinutes() = getSharedPreferences("reply_options", MODE_PRIVATE).getInt("followup_window", 15)
     private fun followUpWindowLabel() = if (followUpWindowMinutes() == 2) "2 mins" else "15 mins"
-    private fun screenTimeoutLabel() = when (val s = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout", 120)) {
-        0 -> "Never"; 30 -> "30 secs"; 60 -> "1 min"; 120 -> "2 mins"; else -> "${s / 60} mins" }
+    private fun screenTimeoutLabel() = when (val s = screenTimeoutSecs) {
+        0 -> "Never"; 15, 30 -> "$s secs"; 60 -> "1 min"; 120 -> "2 mins"; else -> "${s / 60} mins" }
     private var lockJob: Job? = null
     internal fun toggleRest(): Boolean {
         if (!simpleMode) return false
@@ -597,8 +600,8 @@ class MainActivity : MuseActivity() {
                     "Sound" -> SettingsChoice(listOf("All", "Own only", "Silent"), { voiceMode }) { setReplyMode(it) }
                     "Avatar size" -> intArrayOf(100, 66, 33, 0).let { sizes -> SettingsChoice(listOf("Full height", "Large", "Medium", "Whole avatar"),
                         { sizes.indexOf(ui.getInt("avatar_zoom", 100)).coerceAtLeast(0) }) { ui.edit().putInt("avatar_zoom", sizes[it]).apply(); screen.requestLayout(); screen.invalidate() } }
-                    "Screen timeout" -> intArrayOf(30, 60, 120, 300, 0).let { steps -> SettingsChoice(listOf("30 secs", "1 min", "2 mins", "5 mins", "Never"),
-                        { steps.indexOf(ui.getInt("screen_timeout", 120)) }) { ui.edit().putInt("screen_timeout", steps[it]).apply(); stayAwake() } }
+                    "Screen timeout" -> intArrayOf(15, 30, 60, 120, 300, 0).let { steps -> SettingsChoice(listOf("15 secs", "30 secs", "1 min", "2 mins", "5 mins", "Never"),
+                        { steps.indexOf(screenTimeoutSecs) }) { ui.edit().putInt("screen_timeout_v2", steps[it]).apply(); stayAwake() } }
                     "Rotation" -> SettingsChoice(Tumble.entries.map { it.label }, { tumble.ordinal }) { ui.edit().putString("tumble", Tumble.entries[it].stored).apply() }
                     "Display language" -> SettingsChoice(DisplayLanguage.entries.map { it.flag + "  " + it.label }, { UiText.language(this).ordinal }) {
                         UiText.set(this, DisplayLanguage.entries[it]); refreshLanguageControls(); screen.refreshDisplayLanguage() }
@@ -634,9 +637,11 @@ class MainActivity : MuseActivity() {
                         ui.edit().putInt("avatar_zoom", when (ui.getInt("avatar_zoom", 100)) { 100 -> 66; 66 -> 33; 33 -> 0; else -> 100 }).apply()
                         screen.requestLayout(); screen.invalidate()
                     },
+                    SettingsRow("Appearance", "Wake on button only", { if (buttonWakeOnly) "On" else "Off" }) {
+                        ui.edit().putBoolean("button_wake_only", !buttonWakeOnly).apply() },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
-                        val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
-                        ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
+                        val steps = intArrayOf(15, 30, 60, 120, 300, 0); val at = steps.indexOf(screenTimeoutSecs)
+                        ui.edit().putInt("screen_timeout_v2", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
                     SettingsRow("Appearance", "Tray buttons", { TrayItems.label(ui.getStringSet("tray_hidden", emptySet()).orEmpty()) }) {
                         // Which buttons rise from the bottom on a swipe up, and in what order: a tick to show one, arrows to move it.
                         // Settings has no tick: it always shows.

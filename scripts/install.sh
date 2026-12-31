@@ -80,6 +80,10 @@ sh cmd notification allow_listener $PKG/$PKG.MusicListener || echo "  (could not
 
 say "Display size and lock screen"
 sh wm density 200 >/dev/null || true
+# Button-only wake: stop pick-up/double-tap ambient pulses where the ROM supports them.
+for k in doze_pulse_on_pick_up doze_pulse_on_double_tap doze_pulse_on_long_press doze_pulse_on_proximity; do sh settings put secure $k 0 >/dev/null || true; done
+sh settings put secure doze_enabled 0 >/dev/null || true
+sh settings put system screen_off_timeout 15000 >/dev/null || true
 sh locksettings set-disabled true >/dev/null || echo "  (a screen lock is set; left as it is)"
 sh input keyevent KEYCODE_WAKEUP || true
 sh wm dismiss-keyguard || true
