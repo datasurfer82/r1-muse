@@ -81,7 +81,6 @@ internal class ReplyTracker(
      */
     var onExtra: (kind: String, data: JSONObject) -> Unit = { _, _ -> }
     private val cardsSeen = mutableSetOf<String>()
-    private val spaceSlug = Regex("[a-z0-9][a-z0-9-]{0,63}")
     private fun clean(text: String?) = text.orEmpty().replace(Regex("[\u2066-\u2069]"), "").let { if (it == "null") "" else it }.trim()
     /** Test aid: show a stored message's cards again. */
     fun replayCards(payload: JSONObject, suffix: String) = cards(payload, suffix)
@@ -95,14 +94,11 @@ internal class ReplyTracker(
             if (id.isBlank() || !cardsSeen.add(id + suffix)) continue
             val data = node(widget.opt("data"))
             // A Space (a small web app Muse built): name, preview picture and the folder it lives in.
-            if (kind == "space_build_completed") {
-                val slug = clean(data?.optString("space_slug")).ifBlank { clean(data?.optString("slug")) }
-                if (spaceSlug.matches(slug) && data?.optString("construction_status") != "failed") {
-                    onExtra("space", JSONObject().put("id", id + suffix).put("slug", slug)
-                        .put("name", clean(data?.optString("display_name")).ifBlank { clean(data?.optString("name")) }.ifBlank { slug })
-                        .put("preview", data?.optJSONObject("preview_image")?.optString("preview_card_url").orEmpty()))
-                    continue
-                }
+            val spaces = SpaceRef.fromWidget(widget)
+            if (spaces.isNotEmpty()) {
+                spaces.forEach { (slug, name) -> onExtra("space", JSONObject().put("id", id + suffix + if (spaces.size > 1) "-$slug" else "").put("slug", slug)
+                    .put("name", name).put("preview", data?.optJSONObject("preview_image")?.optString("preview_card_url").orEmpty())) }
+                continue
             }
             val hotels = data?.optJSONArray("hotels")
             val text = if (kind == "hotel_results" && hotels != null && hotels.length() > 0) {
