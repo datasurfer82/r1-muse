@@ -4,11 +4,17 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaFormat
 import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -20,7 +26,8 @@ internal class SpeechOutput(private val context: Context, private val onState: (
     var onReading: (String, Int) -> Unit = { _, _ -> }
     var onReadingEnd: () -> Unit = {}
     private data class Part(val text: String, val full: () -> String, val offset: Int, val language: String,
-                            val config: ElevenLabsConfig?, val dialogue: Boolean = false, val cached: File? = null, val reading: Boolean = true)
+                            val config: ElevenLabsConfig?, val dialogue: Boolean = false, val cached: File? = null, val reading: Boolean = true,
+                            val stream: Channel<ByteArray>? = null, val streamed: CompletableDeferred<Boolean>? = null)
     private var warmup: Job? = null
     private val warmed = mutableSetOf<String>()
     fun cancelWarmup() { warmup?.cancel(); warmup = null }
@@ -64,6 +71,14 @@ internal class SpeechOutput(private val context: Context, private val onState: (
         queue.add(Part("", { "" }, 0, "en", null, cached = file, reading = false))
         startWorker()
     }
+    /** Play an MP3 as its bytes arrive. The result is false only if no audio came out. */
+    fun playMp3Stream(chunks: Channel<ByteArray>): CompletableDeferred<Boolean> {
+        val done = CompletableDeferred<Boolean>()
+        if (closed) { done.complete(false); return done }
+        queue.add(Part("", { "" }, 0, "en", null, reading = false, stream = chunks, streamed = done))
+        startWorker()
+        return done
+    }
     private val queue = ArrayDeque<Part>()
     private var worker: Job? = null
     private var closed = false
@@ -105,10 +120,15 @@ internal class SpeechOutput(private val context: Context, private val onState: (
         worker = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (manager.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    queue.forEach { it.streamed?.complete(false) }
                     queue.clear(); onState("AUDIO BUSY"); return@launch
                 }
                 while (queue.isNotEmpty()) {
                     val part = queue.removeFirst()
+                    if (part.stream != null) {
+                        playStreamPart(part)
+                        continue
+                    }
                     if (part.cached != null) {
                         // Same serial worker owns the waiting clip and reply audio: no overlap.
                         try { play(part.cached, TimedSpeech(byteArrayOf(), emptyList()), part) }
@@ -131,10 +151,112 @@ internal class SpeechOutput(private val context: Context, private val onState: (
                 onState("READY")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                queue.forEach { it.streamed?.complete(false) }
                 queue.clear()
                 onState(if (e is ElevenLabsFailure) "음성 생성 실패 (HTTP ${e.status})" else "음성 생성·재생 실패 — 연결을 확인하세요")
             } finally { onReadingEnd(); manager.abandonAudioFocusRequest(focus) }
         }.also { it.start() }
+    }
+
+    private suspend fun playStreamPart(part: Part) {
+        val chunks = part.stream!!
+        val all = ByteArrayOutputStream()
+        var output = false
+        try {
+            output = withContext(Dispatchers.IO) { decodeMp3Stream(chunks, all) }
+        } catch (e: CancellationException) {
+            part.streamed?.complete(output)
+            throw e
+        } catch (_: Exception) {}
+        if (!output) {
+            // A codec that rejects this stream must not lose the reply: play the collected file instead.
+            try {
+                for (chunk in chunks) all.write(chunk)
+                if (all.size() > 200) {
+                    val file = File.createTempFile("muse-voice-", ".mp3", context.cacheDir)
+                    try {
+                        withContext(Dispatchers.IO) { file.writeBytes(all.toByteArray()) }
+                        play(file, TimedSpeech(byteArrayOf(), emptyList()), part)
+                        output = true
+                    } finally { file.delete() }
+                }
+            } catch (e: CancellationException) {
+                part.streamed?.complete(false)
+                throw e
+            } catch (_: Exception) {}
+        }
+        part.streamed?.complete(output)
+    }
+
+    private suspend fun decodeMp3Stream(chunks: Channel<ByteArray>, all: ByteArrayOutputStream): Boolean {
+        var codec: MediaCodec? = null
+        var track: AudioTrack? = null
+        var output = false
+        val info = MediaCodec.BufferInfo()
+        fun drain(eos: Boolean) {
+            var idle = 0
+            while (idle < if (eos) 20 else 1) {
+                val index = codec!!.dequeueOutputBuffer(info, if (eos) 10_000 else 0)
+                if (index < 0) { idle++; continue }
+                idle = 0
+                val pcm = codec!!.getOutputBuffer(index)
+                if (pcm != null && info.size > 0) {
+                    pcm.position(info.offset); pcm.limit(info.offset + info.size)
+                    val bytes = ByteArray(info.size).also { pcm.get(it) }
+                    if (!output) {
+                        output = true
+                        Handler(Looper.getMainLooper()).post { onState("MUSE IS SPEAKING") }
+                    }
+                    track!!.write(bytes, 0, bytes.size)
+                }
+                val done = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                codec!!.releaseOutputBuffer(index, false)
+                if (done) return
+            }
+        }
+        suspend fun feed(data: ByteArray?, eos: Boolean = false) {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val index = codec!!.dequeueInputBuffer(10_000)
+                if (index < 0) { drain(false); continue }
+                val input = codec!!.getInputBuffer(index)!!
+                input.clear()
+                data?.let { input.put(it) }
+                codec!!.queueInputBuffer(index, 0, data?.size ?: 0, 0,
+                    if (eos) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+                drain(eos)
+                return
+            }
+        }
+        try {
+            val splitter = Mp3Frames()
+            for (chunk in chunks) {
+                all.write(chunk)
+                for (frame in splitter.add(chunk)) {
+                    if (codec == null) {
+                        val channelMask = if (frame.channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+                        val format = AudioFormat.Builder().setSampleRate(frame.sampleRate)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(channelMask).build()
+                        track = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+                            .setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(frame.sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT), 8192))
+                            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                            .setTransferMode(AudioTrack.MODE_STREAM).build()
+                        check(track.state == AudioTrack.STATE_INITIALIZED)
+                        track.playbackParams = android.media.PlaybackParams().setSpeed(ReadingSettings.speed(context)).setPitch(1f)
+                        track.play()
+                        codec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_MPEG)
+                        codec.configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_MPEG, frame.sampleRate, frame.channels), null, null, 0)
+                        codec.start()
+                    }
+                    feed(frame.data)
+                }
+            }
+            if (codec != null) feed(null, eos = true)
+            return output
+        } finally {
+            runCatching { codec?.stop() }; codec?.release()
+            runCatching { track?.stop() }; track?.release()
+        }
     }
 
     private suspend fun play(file: File, audio: TimedSpeech, part: Part) {
@@ -170,7 +292,7 @@ internal class SpeechOutput(private val context: Context, private val onState: (
     }
 
     fun stop() {
-        cancelWarmup(); queue.clear(); worker?.cancel(); worker = null; local.stop(); onReadingEnd()
+        cancelWarmup(); queue.forEach { it.streamed?.complete(false) }; queue.clear(); worker?.cancel(); worker = null; local.stop(); onReadingEnd()
         manager.abandonAudioFocusRequest(focus)
     }
     fun close() { closed = true; stop(); scope.cancel(); local.close() }

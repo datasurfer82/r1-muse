@@ -175,6 +175,9 @@ internal class ReplyTracker(
     private var acked = false
     var lastSeq = 0L
         private set
+    /** Latest stored-message seq, which runs behind live status/snapshot seqs. */
+    var storedSeq = 0L
+        private set
     var userMessageId: String? = null
         private set
     private val userIds = mutableSetOf<String>()
@@ -209,6 +212,7 @@ internal class ReplyTracker(
         val stored = json.optString("event").let { it == "message.user" || it == "message.assistant" || it == "delta.presentation" }
         if (seq > 0 && seq <= lastSeq && !stored) return
         lastSeq = maxOf(seq, lastSeq)
+        if (stored) storedSeq = maxOf(seq, storedSeq)
         if (json.optString("event") == "agent.status") json.optJSONObject("payload")?.optString("activity_code")?.takeIf { it.isNotBlank() }?.let(onActivity)
         if (json.optString("event") == "agent.status") json.optJSONObject("payload")?.let { p ->
             // Muse's filler labels ("Companion task", "<name> is working") say nothing the avatar does not already show.

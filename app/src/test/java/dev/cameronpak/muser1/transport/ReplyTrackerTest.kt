@@ -18,6 +18,7 @@ class ReplyTrackerTest {
         assertEquals(listOf("What is 23 minus 8?"), transcripts)
         assertTrue(replies.isEmpty())
         assertEquals(99L, tracker.lastSeq)
+        assertEquals(2L, tracker.storedSeq)
         tracker.event("""{"type":"event","seq":100,"event":"delta.message_done","payload":{"id":"reply","parent_message_id":"voice-now","content":"15."}}""")
         assertEquals(listOf("15."), replies)
     }

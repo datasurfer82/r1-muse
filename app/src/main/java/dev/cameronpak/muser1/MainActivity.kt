@@ -1232,19 +1232,23 @@ class MainActivity : MuseActivity() {
         if (callVoice) return
         val link = connection
         scope.launch {
-            val mp3 = if (link == null) null else withContext(Dispatchers.IO) { runCatching { link.voiceMp3(id) }.getOrNull() }
-            if (replySpeechStopped || recording || callVoice) return@launch
-            when (VoiceFallback.voice(museAudio = mp3 != null && mp3.size > 200, systemVoice = systemVoiceFallback)) {
-                VoiceFallback.Voice.MUSE -> {
-                    val file = withContext(Dispatchers.IO) {
-                        cacheDir.listFiles { f -> f.name.startsWith("muse-voice-") }?.forEach { it.delete() }
-                        java.io.File(cacheDir, "muse-voice-${System.currentTimeMillis()}.mp3").also { it.writeBytes(mp3!!) }
-                    }
-                    speech.playFile(file)
+            var played = false
+            if (link != null) {
+                val chunks = kotlinx.coroutines.channels.Channel<ByteArray>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+                val streamed = speech.playMp3Stream(chunks)
+                try {
+                    withContext(Dispatchers.IO) { link.voiceMp3Stream(id) { chunks.trySend(it) } }
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                } finally {
+                    chunks.close()
                 }
-                VoiceFallback.Voice.SYSTEM -> speech.speak(text, replyLanguage())
-                VoiceFallback.Voice.NONE -> {} // shown, not read
+                played = streamed.await()
             }
+            if (replySpeechStopped || recording || callVoice) return@launch
+            if (!played && VoiceFallback.voice(museAudio = false, systemVoice = systemVoiceFallback) == VoiceFallback.Voice.SYSTEM)
+                speech.speak(text, replyLanguage())
+            if (!played && !systemVoiceFallback) releaseScreenAwake()
         }
     }
 
