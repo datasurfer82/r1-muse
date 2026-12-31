@@ -1540,6 +1540,7 @@ class MainActivity : MuseActivity() {
     }
     /** The Spaces list, opened from the tray. It also looks through the recent chat for Spaces built elsewhere. */
     private fun showSpaces() {
+        rememberSpaces(history.flatMap { turn -> turn.replies.values.flatMap { dev.cameronpak.muser1.transport.SpaceRef.fromText(it) } }, front = false)
         var removing = "" // the row held down: its next tap removes it
         val panel = SettingsPanel(this, AvatarSync.accentBright(this), {
             knownSpaces().map { (slug, name) -> SettingsRow("Built by Muse \u00B7 hold to remove", name, { if (removing == slug) "Remove?" else "Open" }, hold = { removing = slug }) {
@@ -1549,7 +1550,7 @@ class MainActivity : MuseActivity() {
         screen.showOverlay(panel)
         val link = connection ?: return
         scope.launch {
-            val found = withContext(Dispatchers.IO) { runCatching { link.spaces(100) }.getOrDefault(emptyList()) }
+            val found = withContext(Dispatchers.IO) { runCatching { link.spaces(250) }.getOrDefault(emptyList()) }
             if (rememberSpaces(found, front = false) && panel.isAttachedToWindow) panel.rebuild()
         }
     }
@@ -1566,6 +1567,7 @@ class MainActivity : MuseActivity() {
     }
     private fun openLink(url: String) {
         if (url.startsWith("r1space:")) { openSpace(url.removePrefix("r1space:")); return }
+        dev.cameronpak.muser1.transport.SpaceRef.fromUrl(url)?.let { rememberSpaces(listOf(it to dev.cameronpak.muser1.transport.SpaceRef.pretty(it)), front = true); openSpace(it); return }
         if (!url.startsWith("http")) return
         leftForCamera = true // keep the Muse link while the page is open
         startActivity(Intent(this, WebActivity::class.java).putExtra("url", url))
