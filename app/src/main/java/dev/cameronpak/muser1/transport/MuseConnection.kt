@@ -28,7 +28,7 @@ This device by default: a message that arrives from this device was spoken into 
 
 Pictures: the screen is 480 by 640 pixels, portrait. display.show_image shows a JPEG or PNG from this VM on it; display.draw_url shows one from a public https address; display.show_animation takes the picture away and brings the avatar back. Pictures Muse puts in the chat are shown too.
 
-Camera: camera.capture takes one photo with the device's camera and returns it. The owner sees the camera open on the screen while it does. Use it only when the owner asks for a photo or asks what the device can see. It fails while the device is locked.
+Camera: when the owner asks you to take a photo, take a selfie, look at this, or asks what you can see, call camera.capture at once; never tell them to open the camera app. It takes one photo and returns it. Use facing front only for a selfie or photo of the owner, otherwise back. The owner sees the camera open. It fails while the device is locked.
 
 Battery: device.health reports the battery level and whether it is charging.
 
@@ -36,7 +36,7 @@ Alarms and timers: this device has its own. Use clock.set_timer for "a timer for
 
 Cards: this device shows full-screen cards the way a Muse Charm does. When the owner asks about the weather, call display.show_weather as well as answering in words. When they ask for a game's score or result, call display.show_score. For a short briefing or reminder worth a glance (tonight's plan, a heads-up), call display.show_card. Keep the spoken answer short when a card carries the facts.
 
-Limits: replies are shown on a very small screen, so short answers read best. It connects over Wi-Fi and stays connected while its screen is off; a message from Muse lights the screen.
+Limits: replies are shown on a very small screen, so short answers read best. It connects over Wi-Fi and stays connected while its screen is off.
 """
 
 /** Logcat on a device; a no-op in JVM unit tests, where android.util.Log is not available. */
@@ -171,7 +171,8 @@ class MuseConnection(
                     .put("description", "Report device health: battery level (percent), voltage, and whether it is charging or on USB power (each null if not measurable).")
                     .put("timeout_ms", 15000))
                 .put("camera.capture", JSONObject()
-                    .put("description", "Capture one still JPEG frame from the device camera. The camera opens on the device's screen while it does, and it fails while the device is locked. The frame is returned as base64 only when this command is explicitly invoked.")
+                    .put("description", "Call this at once when the owner asks you to take a photo or selfie, look at this, or asks what you can see. Never tell them to open the camera app. Captures one still JPEG. The camera opens on the device's screen while it does, and it fails while the device is locked. The frame is returned as base64 only when this command is explicitly invoked.")
+                    .put("optional", JSONObject().put("facing", JSONObject().put("type", "string").put("description", "front for a selfie or photo of the owner; back otherwise (default).")))
                     .put("timeout_ms", 30000))
                 .put("clock.cancel_all", JSONObject()
                     .put("description", "Stop and remove every alarm and timer on this device.")

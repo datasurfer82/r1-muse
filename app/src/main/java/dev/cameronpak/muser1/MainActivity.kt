@@ -174,7 +174,9 @@ class MainActivity : MuseActivity() {
     private val linkWanted get() = foreground === this || asleepLink
     // A call counts as busy: nobody taps the screen during one, so the idle dim would
     // otherwise take the screen away mid-call.
-    private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall
+    private val busy get() = recording || sending || museBusy || speech.hasPlayback || inCall || pairing != null
+    private val buttonWakeOnly get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getBoolean("button_wake_only", true)
+    private val screenTimeoutSecs get() = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout_v2", 15)
     private fun setBrightness(level: Float) { window.attributes = window.attributes.apply { screenBrightness = level } }
     internal fun stayAwake() {
         if (!simpleMode) return
@@ -184,15 +186,15 @@ class MainActivity : MuseActivity() {
         if (::screen.isInitialized) screen.keepScreenOn = true
         dimJob?.cancel()
         dimJob = scope.launch {
-            // Screen timeout from Settings > Appearance (default 2 min; 0 = never): dim for the last part, then off.
-            val timeout = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout", 120)
-            val dimAfter = if (timeout == 0) 45_000L else (timeout * 1000L * 3 / 8).coerceIn(12_000L, 45_000L)
+            // Screen timeout from Settings > Display (default 15s; 0 = never): dim for the last part, then off.
+            val timeout = screenTimeoutSecs
+            val dimAfter = if (timeout == 0) 45_000L else (timeout * 1000L * 3 / 8).coerceIn(5_000L, 45_000L)
             delay(dimAfter)
             if (busy) { stayAwake(); return@launch }
             resting = true; setBrightness(.02f)
             if (timeout == 0) return@launch
             val charging = getSystemService(android.os.BatteryManager::class.java).isCharging
-            delay(if (charging) 10 * 60_000L else timeout * 1000L - dimAfter) // on the charger it stays dim for ten minutes first
+            delay(if (charging && !buttonWakeOnly) 10 * 60_000L else timeout * 1000L - dimAfter) // on the charger it stays dim for ten minutes first
             if (busy) stayAwake() else sleepScreen()
         }
     }
@@ -203,9 +205,10 @@ class MainActivity : MuseActivity() {
         screen.keepScreenOn = false
         SideButtonService.instance?.screenOff()
     }
-    /** Light the screen for something Muse has to say. */
+    /** Light the screen for something Muse has to say, unless only a button press may. */
     @Suppress("DEPRECATION")
-    private fun wakeScreen() {
+    private fun wakeScreen(force: Boolean = false) {
+        if (buttonWakeOnly && !force) return
         val power = getSystemService(android.os.PowerManager::class.java)
         if (power.isInteractive) return
         power.newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "muser1:news").acquire(4000)
@@ -229,8 +232,8 @@ class MainActivity : MuseActivity() {
     /** How long after a turn here a reply typed elsewhere still counts as a follow-up and is spoken (Settings > Device). */
     private fun followUpWindowMinutes() = getSharedPreferences("reply_options", MODE_PRIVATE).getInt("followup_window", 15)
     private fun followUpWindowLabel() = if (followUpWindowMinutes() == 2) "2 mins" else "15 mins"
-    private fun screenTimeoutLabel() = when (val s = getSharedPreferences("gadget_ui", MODE_PRIVATE).getInt("screen_timeout", 120)) {
-        0 -> "Never"; 30 -> "30 secs"; 60 -> "1 min"; 120 -> "2 mins"; else -> "${s / 60} mins" }
+    private fun screenTimeoutLabel() = when (val s = screenTimeoutSecs) {
+        0 -> "Never"; 15, 30 -> "$s secs"; 60 -> "1 min"; 120 -> "2 mins"; else -> "${s / 60} mins" }
     private var lockJob: Job? = null
     internal fun toggleRest(): Boolean {
         if (!simpleMode) return false
@@ -597,8 +600,8 @@ class MainActivity : MuseActivity() {
                     "Sound" -> SettingsChoice(listOf("All", "Own only", "Silent"), { voiceMode }) { setReplyMode(it) }
                     "Avatar size" -> intArrayOf(100, 66, 33, 0).let { sizes -> SettingsChoice(listOf("Full height", "Large", "Medium", "Whole avatar"),
                         { sizes.indexOf(ui.getInt("avatar_zoom", 100)).coerceAtLeast(0) }) { ui.edit().putInt("avatar_zoom", sizes[it]).apply(); screen.requestLayout(); screen.invalidate() } }
-                    "Screen timeout" -> intArrayOf(30, 60, 120, 300, 0).let { steps -> SettingsChoice(listOf("30 secs", "1 min", "2 mins", "5 mins", "Never"),
-                        { steps.indexOf(ui.getInt("screen_timeout", 120)) }) { ui.edit().putInt("screen_timeout", steps[it]).apply(); stayAwake() } }
+                    "Screen timeout" -> intArrayOf(15, 30, 60, 120, 300, 0).let { steps -> SettingsChoice(listOf("15 secs", "30 secs", "1 min", "2 mins", "5 mins", "Never"),
+                        { steps.indexOf(screenTimeoutSecs) }) { ui.edit().putInt("screen_timeout_v2", steps[it]).apply(); stayAwake() } }
                     "Rotation" -> SettingsChoice(Tumble.entries.map { it.label }, { tumble.ordinal }) { ui.edit().putString("tumble", Tumble.entries[it].stored).apply() }
                     "Display language" -> SettingsChoice(DisplayLanguage.entries.map { it.flag + "  " + it.label }, { UiText.language(this).ordinal }) {
                         UiText.set(this, DisplayLanguage.entries[it]); refreshLanguageControls(); screen.refreshDisplayLanguage() }
@@ -634,9 +637,11 @@ class MainActivity : MuseActivity() {
                         ui.edit().putInt("avatar_zoom", when (ui.getInt("avatar_zoom", 100)) { 100 -> 66; 66 -> 33; 33 -> 0; else -> 100 }).apply()
                         screen.requestLayout(); screen.invalidate()
                     },
+                    SettingsRow("Appearance", "Wake on button only", { if (buttonWakeOnly) "On" else "Off" }) {
+                        ui.edit().putBoolean("button_wake_only", !buttonWakeOnly).apply() },
                     SettingsRow("Appearance", "Screen timeout", { screenTimeoutLabel() }) {
-                        val steps = intArrayOf(30, 60, 120, 300, 0); val at = steps.indexOf(ui.getInt("screen_timeout", 120))
-                        ui.edit().putInt("screen_timeout", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
+                        val steps = intArrayOf(15, 30, 60, 120, 300, 0); val at = steps.indexOf(screenTimeoutSecs)
+                        ui.edit().putInt("screen_timeout_v2", steps[(at + 1).mod(steps.size)]).apply(); stayAwake() },
                     SettingsRow("Appearance", "Tray buttons", { TrayItems.label(ui.getStringSet("tray_hidden", emptySet()).orEmpty()) }) {
                         // Which buttons rise from the bottom on a swipe up, and in what order: a tick to show one, arrows to move it.
                         // Settings has no tick: it always shows.
@@ -1386,7 +1391,7 @@ class MainActivity : MuseActivity() {
         })
     }
     private fun museClock(link: MuseConnection, requestId: String, command: String, params: org.json.JSONObject) {
-        if (command.startsWith("display.show_")) {
+        if (command in GadgetCommands.cards) {
             val kind = command.removePrefix("display.show_")
             val missing = when (kind) { "weather" -> listOf("condition", "temperature"); "score" -> listOf("away_team", "home_team", "away_score", "home_score"); else -> listOf("title", "body") }
                 .filter { !params.has(it) || params.optString(it).isBlank() }
@@ -1395,7 +1400,7 @@ class MainActivity : MuseActivity() {
             link.commandResult(requestId, true, org.json.JSONObject().put("shown", true))
             return
         }
-        if (!LocalClock.exact(this)) {
+        if (GadgetCommands.needsExactAlarm(command) && !LocalClock.exact(this)) {
             // Android asks the owner once before an app may ring at an exact time.
             leftForCamera = true
             runCatching { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:$packageName"))) }
@@ -1458,6 +1463,7 @@ class MainActivity : MuseActivity() {
                         .put("version", BuildConfig.VERSION_NAME))
                 }
                 "camera.capture" -> {
+                    photoInvokedTurn = turn
                     // The owner sees every photo Muse takes: the camera opens on screen, and never while the device is locked.
                     when {
                         getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ->
@@ -1469,8 +1475,9 @@ class MainActivity : MuseActivity() {
                         else -> {
                             val wait = kotlinx.coroutines.CompletableDeferred<ByteArray?>()
                             MuseCapture.waiting = wait
-                            wakeScreen(); stayAwake(); leftForCamera = true
-                            startActivity(Intent(this, CameraActivity::class.java).putExtra("muse_capture", true))
+                            wakeScreen(force = true); stayAwake(); leftForCamera = true
+                            startActivity(Intent(this, CameraActivity::class.java).putExtra("muse_capture", true)
+                                .putExtra("front", params.optString("facing").equals("front", ignoreCase = true)))
                             scope.launch {
                                 val jpeg = kotlinx.coroutines.withTimeoutOrNull(25_000) { wait.await() }
                                 MuseCapture.waiting = null
@@ -1751,6 +1758,7 @@ class MainActivity : MuseActivity() {
         }
         if (done) {
             sending = false; turnTimeout?.cancel(); updateStatus("REPLY RECEIVED")
+            askPhotoIfMuseDidNot()
             if (simpleMode && fullReply.length > LONG_ANSWER) screen.post { screen.openAnswer() }
             if (current.replies.getValue(id).isBlank() && continuous) { stopContinuous(); return }
             if (quietMode || replySpeechStopped || !speech.hasPlayback) {
@@ -1760,6 +1768,10 @@ class MainActivity : MuseActivity() {
         }
     }
 
+    private var photoAsk: PhotoCommand? = null
+    private var photoAskText = ""
+    private var photoAskTurn = -1L
+    private var photoInvokedTurn = -1L
     private var clockPanel:ClockPanel?=null
     private var clockDialog:android.app.Dialog?=null
     internal fun showClockPanel(command:ClockCommand?=null){
@@ -1795,6 +1807,7 @@ class MainActivity : MuseActivity() {
     private fun receiveTranscript(text: String) {
         val current = activeTurn ?: return
         current.user = text
+        PhotoCommand.parse(text)?.let { photoAsk = it; photoAskText = text; photoAskTurn = turn }
         transcriptPending = false
         transcriptFetch?.cancel()
         historyStore.save(history)
@@ -1907,6 +1920,7 @@ class MainActivity : MuseActivity() {
     }
 
     private fun startPairing() {
+        stayAwake()
         if (store.sdkToken() == null) { screen.showNotice("Install your SDK token securely over USB first."); return }
         // With the phone link on, the r1 is always open to a setup from the owner's phone: one Bluetooth server, not two.
         if (phoneLink != null) { repairPairingRequested = false
@@ -1922,7 +1936,7 @@ class MainActivity : MuseActivity() {
         pairingWindow?.cancel()
         pairing?.close()
         pairing = PairingServer(this, store.identity, store::sdkToken, { credentials ->
-            try { store.save(credentials); runOnUiThread { repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;pairWhenSeen=false;screen.clearNotice();disconnect();connect() }; true } catch (_: Exception) { false }
+            try { store.save(credentials); runOnUiThread { pairingWindow?.cancel(); repairPairingRequested=false;pairingRefused=false;freshTokenWaiting=false;pairWhenSeen=false;screen.clearNotice();disconnect();connect(); val done = pairing; scope.launch { delay(3000); if (pairing === done) { pairing = null; stayAwake() } } }; true } catch (_: Exception) { false }
         }, { value -> runOnUiThread { updateStatus(value.replace('_', ' ').uppercase()) } })
         if (pairing!!.start()) {
             pairingRequested = false
@@ -2655,6 +2669,8 @@ class MainActivity : MuseActivity() {
         localTranscript = true
         replySpeechStopped=false
         resetReplyStream()
+        turn++
+        photoAsk = PhotoCommand.parse(message); photoAskText = message; photoAskTurn = turn
         activeTurn = ConversationTurn(translationTarget = if (activeLanguageMode.interpreting) activeLanguageMode.target.label else null).also { it.user = message; history.add(it) }
         sending = true; transcriptPending = false
         historyStore.save(history); screen.jumpToLatest(); renderConversation()
@@ -2676,6 +2692,37 @@ class MainActivity : MuseActivity() {
         }
         turnTimeout?.cancel()
         turnTimeout = scope.launch { delay(180_000); if (sending) { disconnect(); updateStatus("REPLY TIMED OUT") } }
+    }
+
+    // Muse should call camera.capture itself. If a plain ask gets a finished reply without that
+    // call, take the photo here and send it as the next turn, rather than sending the owner to the app.
+    private fun askPhotoIfMuseDidNot() {
+        val ask = photoAsk ?: return
+        if (photoAskTurn != turn || photoInvokedTurn == turn) { photoAsk = null; return }
+        val askTurn = turn; val question = photoAskText
+        photoAsk = null
+        scope.launch {
+            delay(2000) // a tool call can trail a holding reply
+            if (photoInvokedTurn == askTurn || turn != askTurn || sending || recording || MuseCapture.waiting?.isActive == true) return@launch
+            if (getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked ||
+                checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                screen.flashPill("Unlock and allow the camera, then ask again", 5000); return@launch
+            }
+            stopReplySpeech()
+            val wait = kotlinx.coroutines.CompletableDeferred<ByteArray?>()
+            MuseCapture.waiting = wait
+            wakeScreen(force = true); stayAwake(); leftForCamera = true
+            startActivity(Intent(this@MainActivity, CameraActivity::class.java).putExtra("muse_capture", true).putExtra("front", ask.front))
+            val jpeg = kotlinx.coroutines.withTimeoutOrNull(25_000) { wait.await() }
+            MuseCapture.waiting = null
+            if (jpeg == null) { screen.flashPill("No photo was taken", 5000); return@launch }
+            val plain = Regex("(?i).*\\b(take|snap|capture|shoot)\\b.*").matches(question) && question.length < 40
+            PhotoQuestion.pending = PhotoQuestion.Request(jpeg,
+                if (plain) "What is this? Tell me briefly what you see." else question.take(1000),
+                InputLanguage.of(UiText.language(this@MainActivity)))
+            delay(400)
+            sendPendingPhoto()
+        }
     }
 
     private fun sendPendingPhoto() {
